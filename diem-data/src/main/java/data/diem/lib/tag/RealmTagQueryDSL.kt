@@ -7,7 +7,6 @@ import core.diem.lib.entities.tag.STATUS_TAG_BASE_NAME
 import core.diem.lib.tag.Tag
 import data.diem.lib.querydsl.RealmDslTokens.BeginsWithCI
 import data.diem.lib.querydsl.RealmDslTokens.Count
-import data.diem.lib.querydsl.RealmDslTokens.Links
 import data.diem.lib.querydsl.RealmDslTokens.NONE
 import data.diem.lib.querydsl.backlink
 import data.diem.lib.querydsl.copyToRealmDistinct
@@ -97,10 +96,6 @@ fun RealmQuery<RealmTag>.isStatus(): RealmQuery<RealmTag> =
 
 fun RealmQuery<RealmTag>.category(category: String): RealmQuery<RealmTag> =
     query("${RealmTag::tag.name} $BeginsWithCI ${"${CATEGORY_TAG_BASE_NAME}_$category".qF}")
-
-fun main() {
-    println("$Links.${RealmTag::class.simpleName}.${RealmTag::subTags.name}.${RealmTag::tag.name}")
-}
 
 fun MutableRealm.copyAsNewRealmTag(tag: Tag): RealmTag {
     val newRealmTag = RealmTag.fromTag(tag)

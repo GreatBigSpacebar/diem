@@ -6,5 +6,15 @@ enum class Status {
     Active,
     Waiting,
     OnHold,
-    Cancelled,
+    Cancelled;
+
+    companion object {
+        val DefaultAvailableStatuses = setOf(
+            Complete,
+            Active,
+            Waiting,
+            OnHold,
+            Cancelled
+        )
+    }
 }

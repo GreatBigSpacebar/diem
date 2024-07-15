@@ -2,7 +2,7 @@ package data.diem.lib.tag
 
 import com.google.common.truth.Truth.assertThat
 import core.diem.lib.tag.Tag
-import core.diem.lib.tag.TagRepository
+import core.diem.lib.entities.tag.TagRepository
 import core.diem.lib.tag.dsl.NewTag
 import core.diem.lib.tag.dsl.tag
 import core.diem.lib.tag.dsl.with
@@ -273,7 +273,7 @@ class TagRepository_RealmImpl_Test {
     fun `can get ancestors`() {
         val results =
             repo
-                .findAllAncestors("num_2")
+                .findWithAllAncestors("num_2")
         foundTags = results.peek()
         printFoundTags()
     }
@@ -312,7 +312,7 @@ class TagRepository_RealmImpl_Test {
     @Test
     fun `findAllAncestors ~ returns empty list when target tag not found`() {
         val results = repo
-            .findAllAncestors(nonExistentTag.tag)
+            .findWithAllAncestors(nonExistentTag.tag)
 
         foundTags = results.peek()
         printFoundTags()
@@ -324,7 +324,7 @@ class TagRepository_RealmImpl_Test {
     @Test
     fun `findAllDescendants ~ returns empty list when target tag not found`() {
         val results = repo
-            .findAllDescendants("MrSpok")
+            .findWithAllDescendants("MrSpok")
         foundTags = results.peek()
         printFoundTags()
     }
@@ -332,7 +332,7 @@ class TagRepository_RealmImpl_Test {
     @Test
     fun `findAllDescendants ~ returns all descendants of target tag`() {
         val results = repo
-            .findAllDescendants(nonExistentTag.tag)
+            .findWithAllDescendants(nonExistentTag.tag)
 
 
         foundTags = results.peek()
@@ -342,7 +342,7 @@ class TagRepository_RealmImpl_Test {
     @Test
     fun `findAllDescendants ~ only returns unique tags`() {
         val results = repo
-            .findAllDescendants(nonExistentTag.tag)
+            .findWithAllDescendants(nonExistentTag.tag)
 
         foundTags = results.peek()
         printFoundTags()
@@ -362,7 +362,7 @@ class TagRepository_RealmImpl_Test {
         printFoundTags()
         val `only matching results returned` = foundTags.all { resultTag ->
             val tag = resultTag.resolveKind()
-            require(tag is Tag.CategoryTag) { "found a non-category result: ${tag.tag}" }
+            require(tag is Tag.Category) { "found a non-category result: ${tag.tag}" }
             arguments.contains(tag.category)
         }
         assertThat(`only matching results returned`).isTrue()
@@ -378,7 +378,7 @@ class TagRepository_RealmImpl_Test {
 
         val `all found tags are categories` = foundTags
             .map { it.resolveKind() }
-            .all { it is Tag.CategoryTag }
+            .all { it is Tag.Category }
         printFoundTags()
         assertThat(`all found tags are categories`).isTrue()
     }
@@ -456,7 +456,7 @@ class TagRepository_RealmImpl_Test {
         assertThat(`child tag does not exist in subTags`).isFalse()
         // remove child tag from target tag
         runBlocking {
-            repo.removeChildTag(targetTagName, childTagName)
+            repo.removeSubTag(targetTagName, childTagName)
         }
         // confirm child tag does not exist in subtags
         foundTag = repo
@@ -490,7 +490,7 @@ class TagRepository_RealmImpl_Test {
         assertThat(`child tag does not exist in subTags`).isTrue()
         // remove child tag from target tag
         runBlocking {
-            repo.addChildTag(targetTagName, childTagName)
+            repo.addSubTag(targetTagName, childTagName)
         }
         // confirm child tag does not exist in subtags
         foundTag = repo

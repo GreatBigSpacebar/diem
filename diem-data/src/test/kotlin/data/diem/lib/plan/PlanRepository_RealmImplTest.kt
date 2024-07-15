@@ -1,11 +1,11 @@
 package data.diem.lib.plan
 
 import com.google.common.truth.Truth.assertThat
-import core.diem.lib.plan.Plan
-import core.diem.lib.plan.Plan.Companion.simpleTitle
-import core.diem.lib.plan.ext.resolveKind
+import core.diem.lib.entities.plan.Plan
+import core.diem.lib.entities.plan.Plan.Companion.simpleTitle
+import core.diem.lib.entities.plan.ext.resolveKind
 import core.diem.lib.tag.Tag
-import core.diem.lib.tag.TagRepository
+import core.diem.lib.entities.tag.TagRepository
 import core.diem.lib.tag.dsl.NewTag
 import core.diem.lib.tag.dsl.tag
 import core.diem.lib.tag.dsl.with

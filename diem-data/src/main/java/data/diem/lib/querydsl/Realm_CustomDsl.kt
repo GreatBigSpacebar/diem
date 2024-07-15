@@ -5,11 +5,8 @@ import data.diem.lib.querydsl.RealmDslTokens.Links
 import data.diem.lib.querydsl.RealmDslTokens.Nil
 import data.diem.lib.querydsl.RealmDslTokens.RealmDateTimePattern
 import data.diem.lib.querydsl.RealmDslTokens.SubQuery
-import data.diem.lib.tag.RealmTag
 import io.realm.kotlin.MutableRealm
-import io.realm.kotlin.Realm
 import io.realm.kotlin.UpdatePolicy
-import io.realm.kotlin.ext.query
 import io.realm.kotlin.query.RealmQuery
 import io.realm.kotlin.query.RealmResults
 import io.realm.kotlin.query.TRUE_PREDICATE
@@ -39,6 +36,7 @@ const val DEFAULT_LIST_ITEM_ALIAS = "item"
 fun <P : BaseRealmObject> RealmQuery<P>.mapFlow(): Flow<RealmResults<P>> {
     return asFlow().map { it.list }
 }
+
 
 fun <P : BaseRealmObject> RealmQuery<P>.findFirst(): P {
     return find().first()
@@ -92,19 +90,6 @@ fun <P : BaseRealmObject, S : Any> RealmQuery<P>.backlink(
 
 fun <P : BaseRealmObject, S : BaseRealmObject> RealmQuery<P>.dslFun(): RealmQuery<P> {
     return query("")
-}
-
-class RQ(private val realm: Realm) {
-
-    fun ox() {
-
-        realm
-            .query<RealmTag>("")
-            .subQuery(
-                collection = RealmTag::subTags,
-                itemAlias = "item",
-                predicate = { "$it.${RealmTag::tag.name} == 'gobledygook'" })
-    }
 }
 
 inline fun <reified P : RealmObject, S : Any> MutableRealm.copyToRealmDistinct(
@@ -180,6 +165,12 @@ object RealmDslTokens {
 val Any?.qF: String
     get() = queryFormat(this)
 
+fun Collection<Any?>.queryFormat(): String {
+    return joinToString(", ", "{", "}") {
+        queryFormat(it)
+    }
+}
+
 fun queryFormat(value: Any?): String {
     if (value == null) return Nil
     return when (value) {
@@ -191,7 +182,6 @@ fun queryFormat(value: Any?): String {
             .withLocale(Locale.getDefault())
             .withZone(ZoneId.systemDefault())
             .format(value)
-
         is ObjectId -> "oid(${value.toHexString()})"
         else -> throw IllegalArgumentException("")
     }

@@ -1,10 +1,14 @@
 package data.diem.lib.plan
 
-import core.diem.lib.plan.Plan
 import core.diem.lib.entities.plan.GROUP_BASE_NAME
 import core.diem.lib.entities.plan.PHASE_BASE_NAME
 import core.diem.lib.entities.plan.PROJECT_BASE_NAME
+import core.diem.lib.entities.plan.Plan
 import core.diem.lib.entities.plan.TASK_BASE_NAME
+import core.diem.lib.entities.plan.request.PlanResultEntry
+import core.diem.lib.entities.plan.ext.isTask
+import core.diem.lib.entities.plan.ext.resolveKind
+import data.diem.lib.querydsl.RealmDslTokens.ANY
 import data.diem.lib.querydsl.RealmDslTokens.BeginsWithCI
 import data.diem.lib.querydsl.RealmDslTokens.CONTAINS
 import data.diem.lib.querydsl.RealmDslTokens.ContainsCI
@@ -16,17 +20,72 @@ import data.diem.lib.querydsl.RealmDslTokens.Or
 import data.diem.lib.querydsl.backlink
 import data.diem.lib.querydsl.copyToRealmDistinct
 import data.diem.lib.querydsl.qF
+import data.diem.lib.querydsl.queryFormat
 import data.diem.lib.querydsl.subQuery
 import data.diem.lib.tag.RealmTag
 import io.realm.kotlin.MutableRealm
 import io.realm.kotlin.TypedRealm
 import io.realm.kotlin.UpdatePolicy
 import io.realm.kotlin.query.RealmQuery
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import org.mongodb.kbson.ObjectId
 
 
 fun TypedRealm.realmPlan() =
     query(RealmPlan::class)
+
+fun RealmQuery<RealmPlan>.mapProjectResults(): Flow<List<PlanResultEntry<Plan.Project>>> {
+    return asFlow().map {
+        it.list
+            .filter { foundPlan ->
+                foundPlan.isTask()
+            }
+            .map { realmPlan ->
+                val resultPlan = realmPlan.resolveKind()
+                require(resultPlan is Plan.Project)
+                PlanResultEntry(realmPlan._id, resultPlan)
+            }
+    }
+}
+
+fun RealmQuery<RealmPlan>.mapGroupResults(): Flow<List<PlanResultEntry<Plan.Group>>> {
+    return asFlow().map {
+        it.list
+            .filter { foundPlan ->
+                foundPlan.isTask()
+            }
+            .map { realmPlan ->
+                val resultPlan = realmPlan.resolveKind()
+                require(resultPlan is Plan.Group)
+                PlanResultEntry(realmPlan._id, resultPlan)
+            }
+    }
+}
+
+fun RealmQuery<RealmPlan>.mapTaskResults(): Flow<List<PlanResultEntry<Plan.Task>>> {
+    return asFlow().map {
+        it.list
+            .filter { foundPlan ->
+                foundPlan.isTask()
+            }
+            .map { realmPlan ->
+                val resultPlan = realmPlan.resolveKind()
+                require(resultPlan is Plan.Task)
+                PlanResultEntry(realmPlan._id, resultPlan)
+            }
+    }
+}
+
+inline fun <reified T : Plan> RealmQuery<RealmPlan>.mapResults(): Flow<List<PlanResultEntry<T>>> {
+    return asFlow().map { it.list.map { realmPlan -> realmPlan.result<T>() } }
+}
+
+inline fun <reified T : Plan> RealmPlan.result() = let {
+    val resultPlan = it.resolveKind()
+    require(resultPlan is T)
+    PlanResultEntry(it._id, resultPlan)
+}
 
 fun RealmQuery<RealmPlan>.distinctId() =
     distinct(RealmPlan::_id.name)
@@ -36,6 +95,15 @@ fun RealmQuery<RealmPlan>.title(title: String, caseSensitive: Boolean = false) =
 
 fun RealmQuery<RealmPlan>.objectId(id: ObjectId): RealmQuery<RealmPlan> =
     query("${RealmTag::_id.name} == ${id.qF}")
+
+fun RealmQuery<RealmPlan>.objectIds(vararg ids: ObjectId): RealmQuery<RealmPlan> =
+    query(
+        "${RealmTag::_id.name} == $ANY ${
+            ids
+                .toList()
+                .queryFormat()
+        }"
+    )
 
 fun RealmQuery<RealmPlan>.isProject(): RealmQuery<RealmPlan> =
     query("${RealmPlan::title.name} $BeginsWithCI '${PROJECT_BASE_NAME}_'")

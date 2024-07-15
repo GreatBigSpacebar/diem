@@ -1,10 +1,10 @@
 package data.diem.lib.plan
 
-import core.diem.lib.plan.Plan
-import core.diem.lib.plan.ext.isGroupTitle
-import core.diem.lib.plan.ext.isPhaseTitle
-import core.diem.lib.plan.ext.isProjectTitle
-import core.diem.lib.plan.ext.isTaskTitle
+import core.diem.lib.entities.plan.Plan
+import core.diem.lib.entities.plan.ext.isGroupTitle
+import core.diem.lib.entities.plan.ext.isPhaseTitle
+import core.diem.lib.entities.plan.ext.isProjectTitle
+import core.diem.lib.entities.plan.ext.isTaskTitle
 import data.diem.lib.tag.RealmTag
 import data.diem.lib.tag.RealmTag.Companion.fromTag
 import io.realm.kotlin.ext.realmListOf

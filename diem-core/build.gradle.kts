@@ -13,13 +13,10 @@ kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_1_8)
     }
-//    sourceSets{
-//        all {
-//            languageSettings.enableLanguageFeature("ExplicitBackingFields")
-//        }
-//    }
 }
 
 dependencies {
     implementation(libs.kotlinx.coroutines.core)
+    implementation(platform(libs.koin.bom))
+    implementation(libs.koin.core)
 }

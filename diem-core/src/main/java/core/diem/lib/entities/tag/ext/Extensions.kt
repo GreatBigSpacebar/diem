@@ -41,9 +41,9 @@ fun Tag.asStatus(): Tag.StatusTag {
     }
 }
 
-fun Tag.asCategory(): Tag.CategoryTag {
+fun Tag.asCategory(): Tag.Category {
     require(tag.isCategoryTag()) { "Tag is not of special kind: category" }
-    return Tag.CategoryTag(tag.substringAfter("${CATEGORY_TAG_BASE_NAME}_"))
+    return Tag.Category(tag.substringAfter("${CATEGORY_TAG_BASE_NAME}_"))
 }
 
 fun Tag.asHighlight(): Tag.HighlightTag {
@@ -55,7 +55,7 @@ fun Tag.asHighlight(): Tag.HighlightTag {
 //  -- Special Tag Creation
 fun Priority.asTag(): Tag.PriorityTag = Tag.PriorityTag(priority = this)
 fun Status.asTag(): Tag.StatusTag = Tag.StatusTag(status = this)
-fun Tag.Companion.categoryOf(name: String): Tag.CategoryTag = Tag.CategoryTag(name)
+fun Tag.Companion.categoryOf(name: String): Tag.Category = Tag.Category(name)
 
 //
 //  -- Tag conformity & serialization

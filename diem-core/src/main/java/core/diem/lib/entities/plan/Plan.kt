@@ -1,19 +1,13 @@
-package core.diem.lib.plan
+package core.diem.lib.entities.plan
 
-import core.diem.lib.plan.Plan.Task
+import core.diem.lib.entities.Priority
+import core.diem.lib.entities.Status
+import core.diem.lib.entities.plan.Plan.Task
+import core.diem.lib.entities.tag.ext.asCategory
+import core.diem.lib.entities.tag.ext.asPriority
+import core.diem.lib.entities.tag.ext.asStatus
 import core.diem.lib.tag.Tag
-import core.diem.lib.entities.plan.GROUP_BASE_NAME
-import core.diem.lib.entities.plan.GROUP_RESERVED_NAME
-import core.diem.lib.entities.plan.GROUP_TITLE_FORMAT
-import core.diem.lib.entities.plan.PHASE_BASE_NAME
-import core.diem.lib.entities.plan.PHASE_RESERVED_NAME
-import core.diem.lib.entities.plan.PHASE_TITLE_FORMAT
-import core.diem.lib.entities.plan.PROJECT_BASE_NAME
-import core.diem.lib.entities.plan.PROJECT_RESERVED_NAME
-import core.diem.lib.entities.plan.PROJECT_TITLE_FORMAT
-import core.diem.lib.entities.plan.TASK_BASE_NAME
-import core.diem.lib.entities.plan.TASK_RESERVED_NAME
-import core.diem.lib.entities.plan.TASK_TITLE_FORMAT
+
 
 /**
  * generally speaking, a plan identifies a collection of work to be done.
@@ -31,14 +25,7 @@ sealed interface Plan {
     val note: String
     val tags: Collection<Tag>
     fun kind(): Kind = Kind.Generic
-//        TODO("use this in RealmPlan")
-//        return when {
-//            isProject() -> Kind.Project
-//            isPhase() -> Kind.Phase
-//            isGroup() -> Kind.Group
-//            isTask() -> Kind.Task
-//            else -> throw IllegalStateException("Cannot discern `kind` of plan '$title'")
-//        }
+
 
     enum class Kind {
         Generic,
@@ -63,7 +50,7 @@ sealed interface Plan {
         override val title: String,
         override val note: String,
         override val tags: Collection<Tag>,
-        override val subPlans: Collection<Plan>
+        override val subPlans: Collection<Plan>,
     ) : GenericPlan()
 
     interface SubProject : Plan
@@ -146,3 +133,38 @@ sealed interface Plan {
         )
     }
 }
+
+val Plan.category: Tag.Category?
+    get() = try {
+        tags
+            .first { it.kind() == Tag.Kind.Category }
+            .asCategory()
+    } catch (e: NoSuchElementException) {
+        null
+    }
+val Plan.status: Status
+    get() = try {
+        tags
+            .first { it.kind() == Tag.Kind.Status }
+            .asStatus().status
+    } catch (e: NoSuchElementException) {
+        Status.Unassigned
+    }
+val Plan.priority: Priority
+    get() = try {
+        tags
+            .first { it.kind() == Tag.Kind.Priority }
+            .asPriority().priority
+    } catch (e: NoSuchElementException) {
+        Priority.Unassigned
+    }
+val Plan.isHighlighted: Boolean
+    get() =
+        tags.any { it.kind() == Tag.Kind.Highlight }
+
+val Plan.isComplete: Boolean
+    get() = status?.let { it == Status.Complete } ?: false
+val Plan.normalTags: List<Tag>
+    get() = tags.filter {
+        it.kind() == Tag.Kind.Generic
+    }

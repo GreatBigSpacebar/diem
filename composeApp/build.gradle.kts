@@ -16,18 +16,22 @@ kotlin {
             jvmTarget.set(JvmTarget.JVM_11)
         }
     }
-    
+
     sourceSets {
-//        all {
-//            languageSettings.enableLanguageFeature("ExplicitBackingFields")
-//        }
         androidMain.dependencies {
             implementation(compose.preview)
+            implementation(libs.androidx.navigation.compose)
             implementation(libs.androidx.activity.compose)
             implementation(libs.mongodb.realm.base)
-            implementation(project(":diem-core"))
+            api(libs.koin.android)
+            api(libs.koin.androidx.compose)
+            api(libs.koin.androidx.navigation)
+
         }
         commonMain.dependencies {
+            implementation(project(":diem-core"))
+            implementation(project(":diem-data"))
+            api(libs.koin.core)
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.material)
@@ -43,11 +47,11 @@ android {
     compileSdk = libs.versions.android.compileSdk
         .get()
         .toInt()
-    
+
     sourceSets["main"].manifest.srcFile("src/androidMain/AndroidManifest.xml")
     sourceSets["main"].res.srcDirs("src/androidMain/res")
     sourceSets["main"].resources.srcDirs("src/commonMain/resources")
-    
+
     defaultConfig {
         applicationId = "io.diem.app"
         minSdk = libs.versions.android.minSdk
@@ -77,9 +81,13 @@ android {
         compose = true
     }
     dependencies {
+
         testImplementation(libs.junit)
         testImplementation(libs.truth)
         debugImplementation(compose.uiTooling)
     }
 }
 
+dependencies {
+    implementation(platform(libs.koin.bom))
+}

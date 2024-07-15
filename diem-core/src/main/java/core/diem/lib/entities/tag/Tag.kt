@@ -1,7 +1,5 @@
 package core.diem.lib.tag
 
-import core.diem.lib.entities.tag.ext.normalTag
-import core.diem.lib.entities.tag.ext.readableTag
 import core.diem.lib.entities.Priority
 import core.diem.lib.entities.Status
 import core.diem.lib.entities.tag.CATEGORY_TAG_BASE_NAME
@@ -16,6 +14,8 @@ import core.diem.lib.entities.tag.PRIORITY_TAG_RESERVED_NAME
 import core.diem.lib.entities.tag.STATUS_TAG_BASE_NAME
 import core.diem.lib.entities.tag.STATUS_TAG_FORMAT
 import core.diem.lib.entities.tag.STATUS_TAG_RESERVED_NAME
+import core.diem.lib.entities.tag.ext.normalTag
+import core.diem.lib.entities.tag.ext.readableTag
 
 sealed interface Tag : Comparable<Tag> {
     
@@ -88,7 +88,7 @@ sealed interface Tag : Comparable<Tag> {
         override fun kind(): Kind = Kind.Highlight
     }
     
-    data class CategoryTag(
+    data class Category(
         val category: String,
     ) : BasicTag {
         

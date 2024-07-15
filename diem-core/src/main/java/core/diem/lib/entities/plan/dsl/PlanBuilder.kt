@@ -1,10 +1,10 @@
 package core.diem.lib.entities.plan.dsl
 
-import core.diem.lib.plan.Plan
-import core.diem.lib.plan.Plan.Group
-import core.diem.lib.plan.Plan.Phase
-import core.diem.lib.plan.Plan.Project
-import core.diem.lib.plan.Plan.Task
+import core.diem.lib.entities.plan.Plan
+import core.diem.lib.entities.plan.Plan.Group
+import core.diem.lib.entities.plan.Plan.Phase
+import core.diem.lib.entities.plan.Plan.Project
+import core.diem.lib.entities.plan.Plan.Task
 import core.diem.lib.tag.Tag
 import core.diem.lib.entities.plan.PLAN_NAME_LENGTH_RANGE
 import core.diem.lib.entities.plan.PLAN_NAME_LENGTH_RANGE_ERROR

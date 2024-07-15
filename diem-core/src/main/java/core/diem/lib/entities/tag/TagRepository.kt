@@ -1,5 +1,6 @@
-package core.diem.lib.tag
+package core.diem.lib.entities.tag
 
+import core.diem.lib.tag.Tag
 import kotlinx.coroutines.flow.Flow
 
 interface TagRepository {
@@ -24,14 +25,14 @@ interface TagRepository {
      * @param tag the name of the tag whose ancestors are to be found
      * @return a [Flow] of a [List]  of all ancestors of a tag ([Tag]) whose name ([Tag.tag]) matches [tag]
      */
-    fun findAllAncestors(tag: String): Flow<List<Tag>>
+    fun findWithAllAncestors(tag: String): Flow<List<Tag>>
     
     /**
      *
      * @param tag the name of the tag whose descendants are to be found
      * @return a [Flow] of a [List]  of all descendants of a tag ([Tag]) whose name ([Tag.tag]) matches [tag]
      */
-    fun findAllDescendants(tag: String): Flow<List<Tag>>
+    fun findWithAllDescendants(tag: String): Flow<List<Tag>>
     
     /**
      * @return all tags stored in the database including special tags (category, status, tag, highlight)
@@ -76,7 +77,8 @@ interface TagRepository {
      * @return
      */
     suspend fun deleteTag(tag: String)
-    
+    suspend fun clearSubTags(tag: String)
+
     /**
      * Rename tag
      *
@@ -89,8 +91,8 @@ interface TagRepository {
     suspend fun replaceTagAliases(tag: String, vararg aliases: String)
     suspend fun removeTagAlias(tag: String, vararg aliases: String)
     suspend fun addTagAlias(tag: String, vararg aliases: String)
-    suspend fun removeChildTag(tag: String, vararg childTags: String)
-    suspend fun addChildTag(tag: String, vararg childTags: String)
+    suspend fun removeSubTag(tag: String, vararg childTags: String)
+    suspend fun addSubTag(tag: String, vararg childTags: String)
     suspend fun createNewTag(name: String): Tag
     suspend fun createNewCategory(name: String): Tag
 }

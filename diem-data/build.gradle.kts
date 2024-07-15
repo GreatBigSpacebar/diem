@@ -18,15 +18,15 @@ kotlin {
 
 
 dependencies {
+    implementation(kotlin("reflect"))
     implementation(project(":diem-core"))
     implementation(libs.mongodb.realm.base)
     implementation(libs.kotlinx.coroutines.core)
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.core)
-    implementation(kotlin("reflect"))
-    
+
     testImplementation(libs.truth)
-    
+
     testImplementation(libs.junit)
-    
+
 }

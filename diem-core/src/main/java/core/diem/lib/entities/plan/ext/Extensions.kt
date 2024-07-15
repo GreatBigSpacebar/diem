@@ -1,7 +1,5 @@
-package core.diem.lib.plan.ext
+package core.diem.lib.entities.plan.ext
 
-import core.diem.lib.plan.Plan
-import core.diem.lib.plan.Plan.SubGroup
 import core.diem.lib.entities.plan.GROUP_BASE_NAME
 import core.diem.lib.entities.plan.GROUP_TITLE_FORMAT
 import core.diem.lib.entities.plan.ILLEGAL_PLAN_NAME
@@ -9,6 +7,8 @@ import core.diem.lib.entities.plan.PHASE_BASE_NAME
 import core.diem.lib.entities.plan.PHASE_TITLE_FORMAT
 import core.diem.lib.entities.plan.PROJECT_BASE_NAME
 import core.diem.lib.entities.plan.PROJECT_TITLE_FORMAT
+import core.diem.lib.entities.plan.Plan
+import core.diem.lib.entities.plan.Plan.SubGroup
 import core.diem.lib.entities.plan.TASK_BASE_NAME
 import core.diem.lib.entities.plan.TASK_TITLE_FORMAT
 import core.diem.lib.entities.tag.ext.resolveKind
@@ -35,7 +35,7 @@ fun Plan.asPhase(): Plan.Phase {
 }
 
 fun Plan.asGroup(): Plan.Group {
-    require(isGroup()) { { "the plan `$title` is not of the special kind: Group" } }
+    require(isGroup()) {  "the plan `$title` is not of the special kind: Group" }
     return Plan.Group(groupName = title.asGroupName(),
                       note = note,
                       tags = tags.map { it.resolveKind() },
@@ -44,7 +44,7 @@ fun Plan.asGroup(): Plan.Group {
 }
 
 fun Plan.asTask(): Plan.Task {
-    require(title.isTaskTitle()) { { "the plan `$title` is not of the special kind: Task" } }
+    require(title.isTaskTitle()) {  "the plan `$title` is not of the special kind: Task" }
     return Plan.Task(taskName = this.title.asTaskName(),
                      note = this.note,
                      tags = tags.map { it.resolveKind() })
