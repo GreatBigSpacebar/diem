@@ -1,16 +1,17 @@
 package core.diem.lib.entities.plan.ext
 
 import core.diem.lib.entities.plan.GROUP_BASE_NAME
-import core.diem.lib.entities.plan.GROUP_TITLE_FORMAT
+import core.diem.lib.entities.plan.GROUP_RESERVED_NAME
 import core.diem.lib.entities.plan.ILLEGAL_PLAN_NAME
 import core.diem.lib.entities.plan.PHASE_BASE_NAME
-import core.diem.lib.entities.plan.PHASE_TITLE_FORMAT
+import core.diem.lib.entities.plan.PHASE_RESERVED_NAME
 import core.diem.lib.entities.plan.PROJECT_BASE_NAME
-import core.diem.lib.entities.plan.PROJECT_TITLE_FORMAT
+import core.diem.lib.entities.plan.PROJECT_RESERVED_NAME
 import core.diem.lib.entities.plan.Plan
+import core.diem.lib.entities.plan.Plan.Companion.RESERVED_TITLE_FORMATS
 import core.diem.lib.entities.plan.Plan.SubGroup
 import core.diem.lib.entities.plan.TASK_BASE_NAME
-import core.diem.lib.entities.plan.TASK_TITLE_FORMAT
+import core.diem.lib.entities.plan.TASK_RESERVED_NAME
 import core.diem.lib.entities.tag.ext.resolveKind
 
 // -- Common Plan to Special Plan conversion
@@ -35,19 +36,19 @@ fun Plan.asPhase(): Plan.Phase {
 }
 
 fun Plan.asGroup(): Plan.Group {
-    require(isGroup()) {  "the plan `$title` is not of the special kind: Group" }
+    require(isGroup()) { "the plan `$title` is not of the special kind: Group" }
     return Plan.Group(groupName = title.asGroupName(),
-                      note = note,
-                      tags = tags.map { it.resolveKind() },
-                      subPlans = if (this is Plan.GenericPlan) subPlans.map { it as SubGroup }
-                      else emptyList())
+        note = note,
+        tags = tags.map { it.resolveKind() },
+        subPlans = if (this is Plan.GenericPlan) subPlans.map { it as SubGroup }
+        else emptyList())
 }
 
 fun Plan.asTask(): Plan.Task {
-    require(title.isTaskTitle()) {  "the plan `$title` is not of the special kind: Task" }
+    require(title.isTaskTitle()) { "the plan `$title` is not of the special kind: Task" }
     return Plan.Task(taskName = this.title.asTaskName(),
-                     note = this.note,
-                     tags = tags.map { it.resolveKind() })
+        note = this.note,
+        tags = tags.map { it.resolveKind() })
 }
 
 fun Plan.asGenericPlan(): Plan.GenericPlan {
@@ -73,16 +74,17 @@ fun String.isValidProjectTitle() = !isProjectTitle()
         && !isIllegalTitle()
         && !isInvalidPlanTitle()
 
-fun String.isProjectTitle(): Boolean = matches(PROJECT_TITLE_FORMAT)
-fun String.isPhaseTitle(): Boolean = matches(PHASE_TITLE_FORMAT)
-fun String.isGroupTitle(): Boolean = matches(GROUP_TITLE_FORMAT)
-fun String.isTaskTitle(): Boolean = matches(TASK_TITLE_FORMAT)
+fun String.isLegalSimpleTitle(): Boolean = RESERVED_TITLE_FORMATS.none { matches(it) }
+fun String.isProjectTitle(): Boolean = matches(PROJECT_RESERVED_NAME)
+fun String.isPhaseTitle(): Boolean = matches(PHASE_RESERVED_NAME)
+fun String.isGroupTitle(): Boolean = matches(GROUP_RESERVED_NAME)
+fun String.isTaskTitle(): Boolean = matches(TASK_RESERVED_NAME)
 fun String.isIllegalTitle(): Boolean = matches(ILLEGAL_PLAN_NAME)
 
 fun String.isInvalidPlanTitle(): Boolean {
     return (Plan.RESERVED_NAMES.any {
         matches(it)
-    } || Plan.RESERVED_FORMATS.any {
+    } || Plan.RESERVED_TITLE_FORMATS.any {
         matches(it)
     }) || isIllegalTitle()
 }

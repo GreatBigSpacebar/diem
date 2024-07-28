@@ -4,7 +4,7 @@ import core.diem.lib.entities.Priority
 import core.diem.lib.entities.Status
 import core.diem.lib.entities.plan.Plan
 
-interface PlanViewer {
+fun interface PlanViewerEventHandler {
 
     fun onEvent(event: PlanViewerEvent)
 }
@@ -16,6 +16,9 @@ sealed class PlanViewerEvent(val message: String) {
     data object HighlightPlan : PlanViewerEvent("highlight on")
     data object RemoveHighlight : PlanViewerEvent("highlight off")
     data object ClearTags : PlanViewerEvent("tags cleared")
+    data class ConvertPlan(val kind: Plan.Kind) :
+        PlanViewerEvent("converting plan to kind '${kind.name}'")
+
     data class CreatePlan(val kind: Plan.Kind, val title: String) :
         PlanViewerEvent("create new plan '$title'")
 

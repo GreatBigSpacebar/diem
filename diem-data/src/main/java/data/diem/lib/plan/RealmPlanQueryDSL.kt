@@ -5,9 +5,11 @@ import core.diem.lib.entities.plan.PHASE_BASE_NAME
 import core.diem.lib.entities.plan.PROJECT_BASE_NAME
 import core.diem.lib.entities.plan.Plan
 import core.diem.lib.entities.plan.TASK_BASE_NAME
-import core.diem.lib.entities.plan.request.PlanResultEntry
+import core.diem.lib.entities.plan.ext.isGroup
+import core.diem.lib.entities.plan.ext.isProject
 import core.diem.lib.entities.plan.ext.isTask
 import core.diem.lib.entities.plan.ext.resolveKind
+import core.diem.lib.entities.plan.request.PlanResultEntry
 import data.diem.lib.querydsl.RealmDslTokens.ANY
 import data.diem.lib.querydsl.RealmDslTokens.BeginsWithCI
 import data.diem.lib.querydsl.RealmDslTokens.CONTAINS
@@ -39,7 +41,7 @@ fun RealmQuery<RealmPlan>.mapProjectResults(): Flow<List<PlanResultEntry<Plan.Pr
     return asFlow().map {
         it.list
             .filter { foundPlan ->
-                foundPlan.isTask()
+                foundPlan.isProject()
             }
             .map { realmPlan ->
                 val resultPlan = realmPlan.resolveKind()
@@ -53,7 +55,7 @@ fun RealmQuery<RealmPlan>.mapGroupResults(): Flow<List<PlanResultEntry<Plan.Grou
     return asFlow().map {
         it.list
             .filter { foundPlan ->
-                foundPlan.isTask()
+                foundPlan.isGroup()
             }
             .map { realmPlan ->
                 val resultPlan = realmPlan.resolveKind()

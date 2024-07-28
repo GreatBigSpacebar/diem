@@ -12,10 +12,13 @@ import core.diem.lib.tag.Tag
 /**
  * generally speaking, a plan identifies a collection of work to be done.
  *
- * there are various types of plan, limited to 3 levels: Project, TaskList and Task
+ * there are various types of plan, limited to 3 levels: Project, TaskList
+ * and Task
  *
- * [Task] identifies the smallest independent unit of work. (something that can be done independently of something else or in other words at its oen time). [Task] is the only plan that defines
- * real action. All other types of [Plan] exist to define order
+ * [Task] identifies the smallest independent unit of work. (something that
+ * can be done independently of something else or in other words at its oen
+ * time). [Task] is the only plan that defines real action. All other types
+ * of [Plan] exist to define order
  *
  * @constructor Create empty Plan
  */
@@ -36,9 +39,19 @@ sealed interface Plan {
 
         companion object {
 
+            fun conversionOptions(kind: Kind): List<Kind> {
+                return selectable_kinds.filter {
+                    it != kind
+                }
+            }
+
             val selectable_kinds = setOf(
                 Task, Group, Phase, Project
             )
+
+            fun ofOrdinal(ordinal: Int): Kind {
+                return entries.first { it.ordinal == ordinal }
+            }
         }
     }
 
@@ -125,7 +138,7 @@ sealed interface Plan {
             GROUP_RESERVED_NAME,
             TASK_RESERVED_NAME,
         )
-        val RESERVED_FORMATS = setOf(
+        val RESERVED_TITLE_FORMATS = setOf(
             PROJECT_TITLE_FORMAT,
             PHASE_TITLE_FORMAT,
             GROUP_TITLE_FORMAT,

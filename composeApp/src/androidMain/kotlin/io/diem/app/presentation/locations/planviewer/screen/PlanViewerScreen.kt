@@ -1,10 +1,13 @@
 package io.diem.app.presentation.locations.planviewer.screen
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,20 +25,28 @@ import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.OutlinedTextField
+import androidx.compose.material.Scaffold
 import androidx.compose.material.Text
 import androidx.compose.material.TextField
 import androidx.compose.material.TopAppBar
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.FocusState
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -52,7 +63,9 @@ import core.diem.lib.entities.plan.priority
 import core.diem.lib.entities.plan.request.PlanResultEntry
 import core.diem.lib.entities.plan.status
 import core.diem.lib.presentation.locus.planviewer.PlanViewerEvent
+import io.diem.app.ui.icons.icon
 import io.diem.app.ui.theme.color
+import io.diem.common.utils.debounce
 import kotlinx.coroutines.Job
 
 private val lorem_ipsum = LoremIpsum(50).values.joinToString(" ")
@@ -67,9 +80,387 @@ private val previewTask = NewPlan.task("new task") {
     note(lorem_ipsum)
 }
 
+
+@Composable
+fun PlanViewerTitle(
+    title: String,
+    editTitle: Boolean,
+    requestEditTitle: () -> Unit = {},
+    dismissEditTitle: () -> Unit = {},
+    onPushTitleUpdate: (String) -> Unit
+) {
+
+    var coroutineScope = rememberCoroutineScope()
+    var isFocused by remember {
+        mutableStateOf(false)
+    }
+    val focusRequester = remember { FocusRequester() }
+    var titleValue by remember(title, editTitle) {
+        mutableStateOf(
+            TextFieldValue(
+                title,
+                TextRange(title.lastIndex.coerceAtLeast(0))
+            )
+        )
+    }
+
+    val debounceTitleEdit = debounce<String>(300L, coroutineScope) {
+        onPushTitleUpdate(titleValue.text)
+    }
+
+    fun pushTitleUpdate() {
+        debounceTitleEdit(titleValue.text)
+    }
+
+    fun updateFocus(focusState: FocusState) {
+        if (focusState.isFocused) {
+            isFocused = true
+        } else if (isFocused && !focusState.isFocused) {
+            isFocused = false
+            pushTitleUpdate()
+        }
+    }
+    if (editTitle) {
+        TextField(
+            value = titleValue,
+            onValueChange = {
+                titleValue = it
+            },
+            modifier = Modifier
+                .focusRequester(focusRequester)
+                .onFocusChanged {
+                    updateFocus(it)
+                }
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            label = { Text(text = "Title") },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = {
+                pushTitleUpdate()
+                dismissEditTitle()
+            }),
+            maxLines = 1,
+            trailingIcon = {
+                IconButton(
+                    onClick = {
+                        pushTitleUpdate()
+                        dismissEditTitle()
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Done,
+                        contentDescription = "Done"
+                    )
+                }
+            }
+        )
+    } else {
+        Text(
+            modifier = Modifier.clickable(onClick = requestEditTitle),
+            text = title,
+        )
+    }
+}
+
+@Preview
+@Composable
+private fun PlanViewerTopBar(
+    title: String = "yoop",
+    kind: Plan.Kind = Plan.Kind.Task,
+    onPushTitleUpdate: (String) -> Unit = {},
+    onDeletePlan: () -> Unit = {},
+    onNavigateBack: () -> Unit = {},
+    onConvertPlan: (Plan.Kind) -> Unit = {},
+) {
+
+    var editTitle by remember { mutableStateOf(false) }
+    var convertPlanMenuOpen by remember { mutableStateOf(false) }
+    TopAppBar(
+        modifier = Modifier.fillMaxWidth(),
+        navigationIcon = {
+            if (editTitle) {
+                IconButton(onClick = { convertPlanMenuOpen = true }) {
+                    Icon(
+                        imageVector = kind.icon,
+                        contentDescription = "Task Symbol"
+                    )
+                }
+                DropdownMenu(
+                    expanded = convertPlanMenuOpen,
+                    onDismissRequest = { convertPlanMenuOpen = false }
+                ) {
+                    Plan.Kind.conversionOptions(kind).forEach {
+                        DropdownMenuItem(onClick = { convertPlanMenuOpen = false }) {
+                            Row(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(imageVector = it.icon, contentDescription = it.name)
+                                Text(text = it.name)
+                            }
+                        }
+                    }
+                }
+
+            } else {
+                IconButton(onClick = onNavigateBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Default.ArrowBack,
+                        contentDescription = "go back"
+                    )
+                }
+            }
+        },
+        title = {
+            PlanViewerTitle(
+                title,
+                editTitle,
+                { editTitle = true },
+                { editTitle = false },
+                onPushTitleUpdate
+            )
+        },
+        actions = {
+            PlanViewerTopBarActions(
+                editTitle,
+                onDeletePlan,
+                { editTitle = false },
+                { editTitle = true })
+        }
+    )
+}
+
+@Composable
+private fun RowScope.PlanViewerTopBarActions(
+    editTitle: Boolean,
+    onDeletePlan: () -> Unit,
+    dismissEditTitle: () -> Unit,
+    requestEditTitle: () -> Unit
+) {
+    var moreMenuOpen by remember { mutableStateOf(false) }
+    AnimatedVisibility(
+        !editTitle
+    ) {
+        IconButton(onClick = requestEditTitle) {
+            Icon(imageVector = Icons.Default.Edit, contentDescription = "Edit Title")
+        }
+    }
+    IconButton(onClick = onDeletePlan) {
+        Icon(imageVector = Icons.Default.Delete, contentDescription = "Delete Plan")
+    }
+    Box {
+        IconButton(onClick = { moreMenuOpen = true }) {
+            Icon(imageVector = Icons.Default.MoreVert, contentDescription = "More Actions")
+        }
+        DropdownMenu(
+            expanded = moreMenuOpen,
+            onDismissRequest = { moreMenuOpen = false }
+        ) {
+            DropdownMenuItem(onClick = { moreMenuOpen = false }) {
+                Text(text = "I am just a placeholder")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.PlanViewerNote(
+    note: String = "Hello Note",
+    onPushNoteUpdate: (String) -> Unit = {}
+
+) {
+
+    Spacer(modifier = Modifier.padding(8.dp))
+    var editNote by remember {
+        mutableStateOf(false)
+    }
+    var noteValue by remember(editNote, note) {
+        mutableStateOf(
+            note
+        )
+    }
+
+    fun pushNoteEdit() {
+        onPushNoteUpdate(noteValue)
+    }
+    if (editNote) {
+        OutlinedTextField(
+            value = noteValue,
+            onValueChange = {
+                noteValue = it
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            label = { Text(text = "Note") },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = {
+
+                pushNoteEdit()
+                editNote = false
+            }
+            )
+        )
+    } else {
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+        ) {
+            Text(
+                text = "Note",
+                style = MaterialTheme.typography.h5
+            )
+            AnimatedVisibility(
+                !editNote
+            ) {
+                IconButton(onClick = {
+                    editNote = true
+                }) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Close Edit"
+                    )
+                }
+            }
+        }
+        Text(
+            text = note,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            style = MaterialTheme.typography.body2
+        )
+    }
+}
+
+@Preview
+@Composable
+fun PlanViewerScreenA(
+    plan: Plan = previewTask,
+    onEvent: (PlanViewerEvent) -> Unit = {},
+    onOpenPlan: (String) -> Unit = {},
+    onConvertPlan: (Plan.Kind) -> Unit = {},
+    onNavigateBack: () -> Unit = {},
+) {
+    Scaffold(
+        topBar = {
+//    TopBar
+            PlanViewerTopBar(
+                title = plan.simpleTitle,
+                kind = plan.kind(),
+                onPushTitleUpdate = { onEvent(PlanViewerEvent.SetTitle(it)) },
+                onDeletePlan = {
+                    onEvent(PlanViewerEvent.DeletePlan(false))
+                    onNavigateBack()
+                },
+                onConvertPlan = { onEvent(PlanViewerEvent.ConvertPlan(it)) },
+                onNavigateBack = onNavigateBack,
+            )
+        }
+    ) { it ->
+        Column {
+            it.calculateTopPadding()
+//    Note
+            PlanViewerNote(
+                note = plan.note,
+                onPushNoteUpdate = {
+                    onEvent(PlanViewerEvent.SetNote(it))
+                }
+            )
+            Row(
+                horizontalArrangement = Arrangement.SpaceAround,
+                modifier = Modifier
+                    .padding(vertical = 16.dp)
+                    .fillMaxWidth()
+            ) {
+                PrioritySelector(
+                    priority = plan.priority,
+                    onPushPriorityUpdate = { onEvent(PlanViewerEvent.SetPriority(it)) }
+                )
+                StatusSelector(
+                    status = plan.status,
+                    onPushStatusUpdate = { onEvent(PlanViewerEvent.SetStatus(it)) })
+            }
+//    Priority / Status Buttons
+        }
+    }
+}
+
+@Composable
+fun RowScope.PrioritySelector(
+    priority: Priority,
+    onPushPriorityUpdate: (Priority) -> Unit
+) {
+    var prioritiesExpanded by remember {
+        mutableStateOf(false)
+    }
+
+    Box {
+        Button(
+            onClick = { prioritiesExpanded = true },
+            colors = ButtonDefaults.buttonColors(backgroundColor = priority.color)
+        ) {
+            Column {
+                Text(text = "Priority:")
+                Text(text = priority.name)
+            }
+        }
+        DropdownMenu(
+            expanded = prioritiesExpanded,
+            onDismissRequest = { prioritiesExpanded = false }
+        ) {
+            Priority.DefaultAvailablePriorities.forEach {
+                DropdownMenuItem(onClick = {
+                    onPushPriorityUpdate(it)
+                    prioritiesExpanded = false
+                }) {
+                    Text(text = it.name)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun RowScope.StatusSelector(
+    status: Status,
+    onPushStatusUpdate: (Status) -> Unit
+) {
+    var prioritiesExpanded by remember {
+        mutableStateOf(false)
+    }
+
+    Box {
+        Button(
+            onClick = { prioritiesExpanded = true },
+            colors = ButtonDefaults.buttonColors(backgroundColor = status.color)
+        ) {
+            Column {
+                Text(text = "Status:")
+                Text(text = status.name)
+            }
+        }
+        DropdownMenu(
+            expanded = prioritiesExpanded,
+            onDismissRequest = { prioritiesExpanded = false }
+        ) {
+            Status.DefaultAvailableStatuses.forEach {
+                DropdownMenuItem(onClick = {
+                    onPushStatusUpdate(it)
+                    prioritiesExpanded = false
+                }) {
+                    Text(text = it.name)
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterialApi::class)
 @Composable
-fun PlanViewerScreen(
+fun PlanViewerScreenB(
     plan: PlanResultEntry<Plan>,
     onEvent: (PlanViewerEvent) -> Unit,
     onNavigateBack: () -> Unit,
@@ -89,8 +480,7 @@ fun PlanViewerScreen(
     }
 
     fun pushTitleEdit() {
-
-            onEvent(PlanViewerEvent.SetTitle(titleValue.text))
+        onEvent(PlanViewerEvent.SetTitle(titleValue.text))
     }
 
     var editNote by remember { mutableStateOf(false) }
@@ -106,10 +496,10 @@ fun PlanViewerScreen(
 
     fun pushNoteEdit() {
 
-            onEvent(PlanViewerEvent.SetTitle(titleValue.text))
+        onEvent(PlanViewerEvent.SetTitle(titleValue.text))
     }
 
-
+    val focusRequester = remember { FocusRequester() }
 
     BottomSheetScaffold(
         topBar = {
@@ -123,6 +513,7 @@ fun PlanViewerScreen(
                                 pushTitleEdit()
                             },
                             modifier = Modifier
+                                .focusRequester(focusRequester)
                                 .onFocusChanged { pushTitleEdit() }
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp),
@@ -180,7 +571,6 @@ fun PlanViewerScreen(
                         value = noteValue,
                         onValueChange = {
                             noteValue = it
-                            pushNoteEdit()
                         },
                         modifier = Modifier
                             .onFocusChanged { pushNoteEdit() }
@@ -189,8 +579,12 @@ fun PlanViewerScreen(
                         label = { Text(text = "Note") },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = {
-                            pushNoteEdit()
-                            editNote = false
+                            try {
+                                pushNoteEdit()
+                                editNote = false
+                            } catch (_: Exception) {
+
+                            }
                         })
                     )
                 } else {
@@ -290,13 +684,5 @@ fun PlanViewerScreen(
                 }
             }
         }
-    }
-}
-
-@Preview
-@Composable
-fun PlanViewerPreview() {
-    MaterialTheme {
-        PlanViewerScreen(PlanResultEntry(0, previewTask), {}, {}, {})
     }
 }

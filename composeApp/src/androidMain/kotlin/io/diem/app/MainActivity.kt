@@ -4,9 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import io.diem.app.presentation.locations.planviewer.PlanViewerLocation
 import io.diem.app.presentation.locations.planviewer.PlanViewerLocationTokens.OptionalParameters.OBJECT_ID_ARGUMENT_KEY
@@ -29,23 +27,18 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Preview
-@Composable
-fun RouteCheck(modifier: Modifier = Modifier) {
-    Text(TaskPoolLocation.genericRoute)
-}
 
+@Suppress("LocalVariableName", "SpellCheckingInspection", "UNUSED_ANONYMOUS_PARAMETER")
 @Composable
 fun AndroidApp() {
-
     RootNavigator(startDestination = TaskPoolLocation) { NHC ->
-        location(TaskPoolLocation) {
+        location(TaskPoolLocation) {NBSE->
             val vm: TaskPoolViewModel = koinViewModel()
             TaskPoolLocation.Screen(NHC, vm)
         }
         location(PlanViewerLocation) { NBSE ->
             NBSE.savedStateHandle.apply {
-                set<String>(
+                set(
                     OBJECT_ID_ARGUMENT_KEY,
                     NBSE.arguments?.getString(OBJECT_ID_ARGUMENT_KEY)
                 )
@@ -54,7 +47,6 @@ fun AndroidApp() {
             PlanViewerLocation.Screen(navHostController = NHC, viewmodel = vm)
         }
     }
-
 }
 
 @Preview

@@ -1,5 +1,6 @@
 package io.diem.app.presentation.locations.planviewer
 
+import android.util.Log
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
@@ -11,8 +12,8 @@ import core.diem.lib.entities.Status
 import core.diem.lib.entities.plan.Plan
 import core.diem.lib.entities.plan.dsl.NewPlan
 import core.diem.lib.entities.plan.request.PlanResultEntry
-import core.diem.lib.presentation.locus.planviewer.PlanViewer
 import core.diem.lib.presentation.locus.planviewer.PlanViewerEvent
+import core.diem.lib.presentation.locus.planviewer.PlanViewerEventHandler
 import core.diem.lib.presentation.locus.planviewer.usecases.PlanViewerUseCases
 import io.diem.app.presentation.locations.planviewer.PlanViewerLocationTokens.OptionalParameters.OBJECT_ID_ARGUMENT_KEY
 import kotlinx.coroutines.CoroutineScope
@@ -28,7 +29,7 @@ data class PlanViewerState(
 class PlanViewerViewModel(
     private val savedStateHandle: SavedStateHandle,
     private val useCases: PlanViewerUseCases,
-) : PlanViewer, ViewModel() {
+) : PlanViewerEventHandler, ViewModel() {
 
     private val _state: MutableState<PlanViewerState> = mutableStateOf(PlanViewerState())
     val state: State<PlanViewerState>
@@ -51,15 +52,18 @@ class PlanViewerViewModel(
 
 
     override fun onEvent(event: PlanViewerEvent) {
-        println(key)
-        print(event.message)
+        Log.d(PlanViewerEventHandler::class.simpleName, "onEvent: ${event.message}")
         fun notDone() = print(">not done\n")
         when (event) {
             is PlanViewerEvent.LoadPlan -> loadPlan(key)
             is PlanViewerEvent.DeletePlan -> {
-                viewModelScope.launch  {
+                viewModelScope.launch {
                     deletePlan(event.recursive)
                 }
+            }
+
+            is PlanViewerEvent.ConvertPlan -> {
+                notDone() /*TODO("Not Ready")*/
             }
 
             is PlanViewerEvent.AddTag -> {
@@ -78,13 +82,16 @@ class PlanViewerViewModel(
                 highlightPlan()
             }
 
-            PlanViewerEvent.RemoveHighlight -> viewModelScope.launch  {
+            PlanViewerEvent.RemoveHighlight -> viewModelScope.launch {
                 removeHighlight()
             }
 
             is PlanViewerEvent.SetNote -> viewModelScope.launch { setNote(event.note) }
-            is PlanViewerEvent.SetPriority -> viewModelScope.launch  { setPriority(event.priority) }
-            is PlanViewerEvent.SetStatus -> viewModelScope.launch  { setStatus(event.status) }
+            is PlanViewerEvent.SetPriority -> viewModelScope.launch {
+                setPriority(event.priority)
+            }
+
+            is PlanViewerEvent.SetStatus -> viewModelScope.launch { setStatus(event.status) }
             is PlanViewerEvent.SetTitle -> viewModelScope.launch {
                 setTitle(event.title)
             }
@@ -98,20 +105,34 @@ class PlanViewerViewModel(
                 createPlan(event.kind, event.title)
             }
         }
-        reload()
     }
 
     private fun reload() = loadPlan(key)
 
-    private suspend fun setTitle(title: String) = useCases.updatePlanTitle(key, title)
+    private suspend fun setTitle(title: String) {
+        useCases.updatePlanTitle(key, title)
+        reload()
+    }
 
-    private suspend fun setNote(note: String) = useCases.updatePlanNote(key, note)
+    private suspend fun setNote(note: String) {
+        useCases.updatePlanNote(key, note)
+        reload()
+    }
 
-    private suspend fun setPriority(priority: Priority) = useCases.setPlanPriority(key, priority)
+    private suspend fun setPriority(priority: Priority) {
+        useCases.setPlanPriority(key, priority)
+        reload()
+    }
 
-    private suspend fun setStatus(status: Status) = useCases.setPlanStatus(key, status)
+    private suspend fun setStatus(status: Status) {
+        useCases.setPlanStatus(key, status)
+        reload()
+    }
 
-    private suspend fun highlightPlan() = useCases.highlightPlan(key)
+    private suspend fun highlightPlan() {
+        useCases.highlightPlan(key)
+    }
+
     private suspend fun removeHighlight() = useCases.removeHighlight(key)
 
     private suspend fun deletePlan(recursive: Boolean) = useCases.deletePlan(key, recursive)
