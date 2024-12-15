@@ -1,19 +1,23 @@
+/*
+ * Copyright (c) 2024. Isheanopa Gerald Marembo
+ */
+
 package data.diem.lib.plan
 
 import com.google.common.truth.Truth.assertThat
-import core.diem.lib.entities.plan.Plan
-import core.diem.lib.entities.plan.Plan.Companion.simpleTitle
-import core.diem.lib.entities.plan.ext.resolveKind
-import core.diem.lib.tag.Tag
-import core.diem.lib.entities.tag.TagRepository
-import core.diem.lib.tag.dsl.NewTag
-import core.diem.lib.tag.dsl.tag
-import core.diem.lib.tag.dsl.with
 import core.diem.lib.entities.Priority
 import core.diem.lib.entities.Status
+import core.diem.lib.entities.plan.Plan
+import core.diem.lib.entities.plan.Plan.Companion.simpleTitle
 import core.diem.lib.entities.plan.PlanRepository
 import core.diem.lib.entities.plan.dsl.NewPlan
 import core.diem.lib.entities.plan.dsl.PlanBuilder.group
+import core.diem.lib.entities.plan.ext.resolveKind
+import core.diem.lib.entities.tag.Tag
+import core.diem.lib.entities.tag.TagRepository
+import core.diem.lib.entities.tag.dsl.NewTag
+import core.diem.lib.entities.tag.dsl.tag
+import core.diem.lib.entities.tag.dsl.with
 import core.diem.lib.entities.tag.ext.asTag
 import core.diem.lib.entities.tag.ext.categoryOf
 import data.diem.lib.SetupTeardownWatcher
@@ -132,17 +136,20 @@ class PlanRepository_RealmImplTest {
                 .build()
         }
         val first = (1..14).map { planNum ->
-            NewPlan.project("Plan $planNum") {
+            NewPlan.project {
+                name("Plan $planNum")
                 tags(
                     existing_tags.random(),
                     existing_tags.random(),
                     Tag.categoryOf("Category ${(planNum % 3) + 1}")
                 )
                 repeat(3) {
-                    group("Group $it-$it") {
+                    group {
+                        name("Group $it-$it")
                         tags(Tag.categoryOf("Category ${(planNum % 3 + 1)}"))
                         repeat(7) { repetition ->
-                            task("task $repetition") {
+                            task {
+                                name("task $repetition")
                                 tags(
                                     existing_tags.random(),
                                     existing_tags.random(),
@@ -160,10 +167,12 @@ class PlanRepository_RealmImplTest {
             }
         }
         val second = (1..3).map { planNum ->
-            NewPlan.group("Group $planNum") {
+            NewPlan.group {
+                name("Group $planNum")
                 tags(Tag.categoryOf("Category ${(planNum % 3 + 1)}"))
                 repeat(7) { repetition ->
-                    task("task $repetition") {
+                    task {
+                        name("task $repetition")
                         tags(
                             existing_tags.random(),
                             existing_tags.random(),
@@ -201,11 +210,10 @@ class PlanRepository_RealmImplTest {
             .getAllPlans()
             .peek()
             .random()
-        require(target is RealmPlan)
 
-        printPlan(target)
-
-        val abstractKey = target._id.toHexString()
+        require(target.plan is RealmPlan)
+        printPlan(target.plan as RealmPlan)
+        val abstractKey = (target.plan as RealmPlan)._id.toHexString()
         logT("targetAbsKey: $abstractKey")
         val pKey = runBlocking {
             plan_repo.getPrimaryKeyOfPlan(abstractKey)
@@ -221,28 +229,28 @@ class PlanRepository_RealmImplTest {
     @Test
     fun `can get plan by primary key`() {
 
-        val target = plan_repo
+        val result = plan_repo
             .getAllPlans()
             .peek()
             .random()
+        val target = result.plan
         require(target is RealmPlan)
-
         printPlan(target)
-
-        val key = target._id
+        val key = result.key
+        require(key is ObjectId)
         logT("targetAbsKey: ${key.toHexString()}")
         val resultPlan = runBlocking {
             plan_repo.getPlanByPrimaryKey(key)
         }
-        resultPlan?.let {
+        resultPlan?.plan?.let {
             found_plan = it
             printFoundPlan()
         }
-        require(resultPlan is RealmPlan)
-        logT("foundAbsKey: ${resultPlan._id.toHexString()}")
+        require(found_plan is RealmPlan)
+        logT("foundAbsKey: ${(found_plan as RealmPlan)._id.toHexString()}")
 
         val `found plan matches known primaryAbsKey` =
-            key.toHexString() == resultPlan._id.toHexString()
+            key.toHexString() == (found_plan as RealmPlan)._id.toHexString()
 
         assertThat(`found plan matches known primaryAbsKey`).isTrue()
     }
@@ -251,7 +259,7 @@ class PlanRepository_RealmImplTest {
     fun `can get all plans`() {
         found_plans = plan_repo
             .getAllPlans()
-            .peek()
+            .peek().map { it.plan }
         printFoundPlans()
     }
 
@@ -259,7 +267,7 @@ class PlanRepository_RealmImplTest {
     fun `can get all head plans`() {
         found_plans = plan_repo
             .getAllHeadPlans()
-            .peek()
+            .peek().map { it.plan }
         printFoundPlans()
     }
 
@@ -267,7 +275,7 @@ class PlanRepository_RealmImplTest {
     fun `can get parent plan`() {
         val target_parent = (plan_repo
             .getAllPlans()
-            .peek()
+            .peek().map { it.plan }
             .filter { plan ->
                 require(plan is RealmPlan)
                 plan.subPlans.size > 0
@@ -279,7 +287,7 @@ class PlanRepository_RealmImplTest {
         printPlan(target_child)
 
         found_plan = runBlocking {
-            plan_repo.getParentOfPlan(target_child._id.toHexString())!!
+            plan_repo.getParentOfPlan(target_child._id.toHexString())?.plan!!
         }
         printFoundPlan()
 
@@ -293,7 +301,7 @@ class PlanRepository_RealmImplTest {
     fun `can get all projects`() {
         found_plans = plan_repo
             .getAllProjects()
-            .peek()
+            .peek().map { it.plan }
         printFoundPlans()
         assertThat(found_plans.all { it.kind() == Plan.Kind.Project }).isTrue()
     }
@@ -303,7 +311,7 @@ class PlanRepository_RealmImplTest {
     fun `can get all groups`() {
         found_plans = plan_repo
             .getAllGroups()
-            .peek()
+            .peek().map { it.plan }
         printFoundPlans()
         assertThat(found_plans.all { it.kind() == Plan.Kind.Group }).isTrue()
     }
@@ -312,7 +320,7 @@ class PlanRepository_RealmImplTest {
     fun `can get all tasks`() {
         found_plans = plan_repo
             .getAllTasks()
-            .peek()
+            .peek().map { it.plan }
         printFoundPlans()
         assertThat(found_plans.all { it.kind() == Plan.Kind.Task }).isTrue()
     }
@@ -333,11 +341,11 @@ class PlanRepository_RealmImplTest {
         found_plan = plan_repo
             .getAllPlans()
             .peek()
-            .first()
+            .first().plan
         printFoundPlan()
 
         runBlocking {
-            plan_repo.deletePlan((found_plan as RealmPlan)._id.toHexString(), true)
+            plan_repo.deletePlan((found_plan as RealmPlan)._id, true)
         }
         val `plan no longer exists in realm` = runBlocking {
             plan_repo.getPlanByPrimaryKey((found_plan as RealmPlan)._id) == null

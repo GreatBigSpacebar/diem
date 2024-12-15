@@ -1,10 +1,14 @@
+/*
+ * Copyright (c) 2024. Isheanopa Gerald Marembo
+ */
+
 package data.diem.lib.tag
 
 import core.diem.lib.entities.tag.CATEGORY_TAG_BASE_NAME
 import core.diem.lib.entities.tag.HIGHLIGHT_TAG_BASE_NAME
 import core.diem.lib.entities.tag.PRIORITY_TAG_BASE_NAME
 import core.diem.lib.entities.tag.STATUS_TAG_BASE_NAME
-import core.diem.lib.tag.Tag
+import core.diem.lib.entities.tag.Tag
 import data.diem.lib.querydsl.RealmDslTokens.BeginsWithCI
 import data.diem.lib.querydsl.RealmDslTokens.Count
 import data.diem.lib.querydsl.RealmDslTokens.NONE

@@ -1,10 +1,14 @@
+/*
+ * Copyright (c) 2024. Isheanopa Gerald Marembo
+ */
+
 package data.diem.lib.tag
 
 import core.diem.lib.entities.tag.CATEGORY_TAG_BASE_NAME
+import core.diem.lib.entities.tag.Tag
 import core.diem.lib.entities.tag.TagRepository
 import core.diem.lib.entities.tag.ext.categoryOf
-import core.diem.lib.entities.tag.ext.normalTag
-import core.diem.lib.tag.Tag
+import core.diem.lib.entities.tag.ext.formalTag
 import data.diem.lib.querydsl.RealmDslTokens
 import data.diem.lib.querydsl.findFirst
 import data.diem.lib.querydsl.mapFlow
@@ -173,7 +177,7 @@ class TagRepository_RealmImpl(private val realm: Realm) : TagRepository {
             .realmTag()
             .isCategory()
             .matches(tags = categories
-                .map { "${CATEGORY_TAG_BASE_NAME}_${it.normalTag()}" }
+                .map { "${CATEGORY_TAG_BASE_NAME}_${it.formalTag()}" }
                 .toTypedArray())
             .mapFlow()
     }

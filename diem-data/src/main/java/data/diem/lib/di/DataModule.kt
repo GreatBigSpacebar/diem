@@ -1,12 +1,16 @@
+/*
+ * Copyright (c) 2024. Isheanopa Gerald Marembo
+ */
+
 package data.diem.lib.di
 
 import core.diem.lib.entities.Priority
 import core.diem.lib.entities.Status
 import core.diem.lib.entities.plan.PlanRepository
+import core.diem.lib.entities.tag.Tag
 import core.diem.lib.entities.tag.TagRepository
 import core.diem.lib.entities.tag.ext.asTag
 import core.diem.lib.entities.tag.ext.categoryOf
-import core.diem.lib.tag.Tag
 import data.diem.lib.plan.PlanRepository_RealmImpl
 import data.diem.lib.plan.RealmPlan
 import data.diem.lib.tag.RealmTag

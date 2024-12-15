@@ -1,3 +1,7 @@
+/*
+ * Copyright (c) 2024. Isheanopa Gerald Marembo
+ */
+
 package data.diem.lib.plan
 
 import core.diem.lib.entities.Priority
@@ -8,18 +12,21 @@ import core.diem.lib.entities.plan.GROUP_BASE_NAME
 import core.diem.lib.entities.plan.PHASE_BASE_NAME
 import core.diem.lib.entities.plan.PROJECT_BASE_NAME
 import core.diem.lib.entities.plan.Plan
+import core.diem.lib.entities.plan.Plan.Companion.simpleTitle
 import core.diem.lib.entities.plan.PlanRepository
 import core.diem.lib.entities.plan.TASK_BASE_NAME
+import core.diem.lib.entities.plan.category
 import core.diem.lib.entities.plan.dsl.NewPlan
+import core.diem.lib.entities.plan.ext.resolveKind
+import core.diem.lib.entities.plan.priority
 import core.diem.lib.entities.plan.request.PlanRequest
 import core.diem.lib.entities.plan.request.PlanResultEntry
+import core.diem.lib.entities.plan.status
 import core.diem.lib.entities.plan.trailOf
+import core.diem.lib.entities.tag.Tag
+import core.diem.lib.entities.tag.dsl.NewTag
 import core.diem.lib.entities.tag.ext.asTag
 import core.diem.lib.entities.tag.ext.categoryOf
-import core.diem.lib.entities.tag.ext.resolveKind
-import core.diem.lib.entities.plan.ext.resolveKind
-import core.diem.lib.tag.Tag
-import core.diem.lib.tag.dsl.NewTag
 import data.diem.lib.querydsl.RealmDslTokens.ALL
 import data.diem.lib.querydsl.RealmDslTokens.ANY
 import data.diem.lib.querydsl.RealmDslTokens.And
@@ -53,9 +60,9 @@ class PlanRepository_RealmImpl(private val realm: Realm) : PlanRepository {
         return realm.write {
             val newPlan = with(NewPlan) {
                 when (kind) {
-                    Plan.Kind.Project -> project(title)
-                    Plan.Kind.Group -> group(title)
-                    else -> task(title)
+                    Plan.Kind.Project -> project { name(title) }
+                    Plan.Kind.Group -> group { name(title) }
+                    else -> task()
                 }
             }
             copyAsNewRealmPlan(
@@ -85,11 +92,12 @@ class PlanRepository_RealmImpl(private val realm: Realm) : PlanRepository {
     override suspend fun getPlanByPrimaryKey(key: Any): PlanResultEntry<Plan>? {
         require(key is ObjectId)
         return try {
-            realm
-                .realmPlan()
-                .objectId(key)
-                .findFirst()
-                .result()
+            resultOf(
+                realm
+                    .realmPlan()
+                    .objectId(key)
+                    .findFirst()
+            )
         } catch (e: NoSuchElementException) {
             null
         }
@@ -106,7 +114,7 @@ class PlanRepository_RealmImpl(private val realm: Realm) : PlanRepository {
                     it.list
                         .first()
                         .let {
-                            PlanResultEntry(it._id, it.resolveKind())
+                            PlanResultEntry(it._id, it)
                         }
                 } catch (e: NoSuchElementException) {
                     null
@@ -115,17 +123,16 @@ class PlanRepository_RealmImpl(private val realm: Realm) : PlanRepository {
     }
 
     override suspend fun getPlansByPrimaryKey(vararg keys: Any): Flow<List<PlanResultEntry<Plan>>> {
-        require(keys.all { it is ObjectId })
         @Suppress("UNCHECKED_CAST") val allKeys = (keys.toList() as List<ObjectId>).toTypedArray()
         return realm
             .realmPlan()
             .objectIds(*allKeys)
-            .mapResults()
+            .transformPlanResultsAsFlow()
     }
 
     override suspend fun getBreadcrumbTrailOf(key: Any): BreadcrumbTrail {
-        require(key is ObjectId)
-        return trailOf() {
+        require(key is ObjectId) { "passed key $key is not `ObjectId`" }
+        return trailOf {
             val item = realm
                 .realmPlan()
                 .objectId(key)
@@ -137,7 +144,7 @@ class PlanRepository_RealmImpl(private val realm: Realm) : PlanRepository {
     override fun getAllPlans(): Flow<List<PlanResultEntry<Plan>>> {
         return realm
             .realmPlan()
-            .mapResults()
+            .transformPlanResultsAsFlow()
 
     }
 
@@ -145,16 +152,17 @@ class PlanRepository_RealmImpl(private val realm: Realm) : PlanRepository {
         return realm
             .realmPlan()
             .hasNoBacklinksToRealmPlans()
-            .mapResults()
+            .transformPlanResultsAsFlow()
     }
 
     override suspend fun getParentOfPlan(abstractKey: String): PlanResultEntry<Plan>? {
         return try {
-            realm
-                .realmPlan()
-                .parentOf(abstractKey)
-                .findFirst()
-                .result()
+            resultOf(
+                realm
+                    .realmPlan()
+                    .parentOf(abstractKey)
+                    .findFirst()
+            )
         } catch (e: NoSuchElementException) {
             null
         }
@@ -162,51 +170,52 @@ class PlanRepository_RealmImpl(private val realm: Realm) : PlanRepository {
 
     override suspend fun getChildrenOfPlan(abstractKey: String): PlanResultEntry<Plan>? {
         return try {
-            realm
-                .realmPlan()
-                .childOf(abstractKey)
-                .findFirst()
-                .result()
+            resultOf(
+                realm
+                    .realmPlan()
+                    .childOf(abstractKey)
+                    .findFirst()
+            )
         } catch (e: NoSuchElementException) {
             null
         }
     }
 
 
-    override fun getAllProjects(): Flow<List<PlanResultEntry<Plan.Project>>> {
+    override fun getAllProjects(): Flow<List<PlanResultEntry<Plan>>> {
         return realm
             .realmPlan()
             .isProject()
-            .mapProjectResults()
+            .transformPlanResultsAsFlow()
     }
 
-    override fun getAllGroups(): Flow<List<PlanResultEntry<Plan.Group>>> {
+    override fun getAllGroups(): Flow<List<PlanResultEntry<Plan>>> {
         return realm
             .realmPlan()
             .isGroup()
-            .mapGroupResults()
+            .transformPlanResultsAsFlow()
     }
 
-    override fun getAllTasks(): Flow<List<PlanResultEntry<Plan.Task>>> {
+    override fun getAllTasks(): Flow<List<PlanResultEntry<Plan>>> {
         return realm
             .realmPlan()
             .isTask()
-            .mapTaskResults()
+            .transformPlanResultsAsFlow()
     }
 
-    override fun searchTasks(search: String): Flow<List<PlanResultEntry<Plan.Task>>> {
+    override fun searchTasks(search: String): Flow<List<PlanResultEntry<Plan>>> {
         return realm
             .realmPlan()
             .isTask()
             .textSearch(search)
-            .mapTaskResults()
+            .transformPlanResultsAsFlow()
     }
 
     override fun searchPlans(search: String): Flow<List<PlanResultEntry<Plan>>> {
         return realm
             .realmPlan()
             .textSearch(search)
-            .mapResults()
+            .transformPlanResultsAsFlow()
     }
 
     override suspend fun filterPlans(request: PlanRequest): Flow<List<PlanResultEntry<Plan>>> {
@@ -252,7 +261,7 @@ class PlanRepository_RealmImpl(private val realm: Realm) : PlanRepository {
         return realm
             .realmPlan()
             .query(finalQuery)
-            .mapResults()
+            .transformPlanResultsAsFlow()
     }
 
     override suspend fun convertPlan(key: Any, kind: Plan.Kind, dumpChildren: Boolean): Any? {
@@ -342,6 +351,10 @@ class PlanRepository_RealmImpl(private val realm: Realm) : PlanRepository {
         }
         return newPlanId
     }
+
+
+    override suspend fun deletePlan(key: Any, recursive: Boolean) {
+        require(key is ObjectId) { "passed key $key is not `ObjectId`" }
         realm.write {
             val targetPlan = realmPlan()
                 .objectId(key)
@@ -361,7 +374,7 @@ class PlanRepository_RealmImpl(private val realm: Realm) : PlanRepository {
     }
 
     override suspend fun highlightPlan(key: Any) {
-        require(key is ObjectId)
+        require(key is ObjectId) { "passed key $key is not `ObjectId`" }
 
         realm.write {
             val targetPlan = realmPlan()
@@ -381,7 +394,7 @@ class PlanRepository_RealmImpl(private val realm: Realm) : PlanRepository {
     }
 
     override suspend fun removeHighlight(key: Any) {
-        require(key is ObjectId)
+        require(key is ObjectId) { "passed key $key is not `ObjectId`" }
 
         realm.write {
             val targetPlan = realmPlan()
@@ -396,43 +409,39 @@ class PlanRepository_RealmImpl(private val realm: Realm) : PlanRepository {
     }
 
     override suspend fun setStatus(key: Any, status: Status) {
-        require(key is ObjectId)
+        require(key is ObjectId) { "passed key $key is not `ObjectId`" }
         realm.write {
             val targetPlan = realmPlan()
                 .objectId(key)
                 .findFirst()
 
             findLatest(targetPlan)?.apply {
-
                 tags.removeAll {
-                    (it as Tag).resolveKind() is Tag.StatusTag
+                    it.kind() == Tag.Kind.Status
                 }
-
                 tags.add(RealmTag.fromTag(status.asTag()))
             }
         }
     }
 
     override suspend fun setPriority(key: Any, priority: Priority) {
-        require(key is ObjectId)
+        require(key is ObjectId) { "passed key $key is not `ObjectId`" }
         realm.write {
             val targetPlan = realmPlan()
                 .objectId(key)
                 .findFirst()
 
             findLatest(targetPlan)?.apply {
-
                 tags.removeAll {
                     it.kind() == Tag.Kind.Priority
                 }
-
                 tags.add(RealmTag.fromTag(priority.asTag()))
             }
         }
     }
 
     override suspend fun updatePlanTitle(key: Any, newTitle: String) {
-        require(key is ObjectId)
+        require(key is ObjectId) { "passed key $key is not `ObjectId`" }
         realm.write {
             findLatest(
                 realmPlan()

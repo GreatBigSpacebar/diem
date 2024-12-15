@@ -1,13 +1,17 @@
+/*
+ * Copyright (c) 2024. Isheanopa Gerald Marembo
+ */
+
 package data.diem.lib.tag
 
 import com.google.common.truth.Truth.assertThat
-import core.diem.lib.tag.Tag
-import core.diem.lib.entities.tag.TagRepository
-import core.diem.lib.tag.dsl.NewTag
-import core.diem.lib.tag.dsl.tag
-import core.diem.lib.tag.dsl.with
 import core.diem.lib.entities.Priority
 import core.diem.lib.entities.Status
+import core.diem.lib.entities.tag.Tag
+import core.diem.lib.entities.tag.TagRepository
+import core.diem.lib.entities.tag.dsl.NewTag
+import core.diem.lib.entities.tag.dsl.tag
+import core.diem.lib.entities.tag.dsl.with
 import core.diem.lib.entities.tag.ext.asTag
 import core.diem.lib.entities.tag.ext.removeIllegalCharacters
 import core.diem.lib.entities.tag.ext.resolveKind

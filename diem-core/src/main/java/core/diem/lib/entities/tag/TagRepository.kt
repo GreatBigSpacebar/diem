@@ -1,49 +1,58 @@
+/*
+ * Copyright (c) 2024. Isheanopa Gerald Marembo
+ */
+
 package core.diem.lib.entities.tag
 
-import core.diem.lib.tag.Tag
 import kotlinx.coroutines.flow.Flow
 
 interface TagRepository {
-    
+
     suspend fun getPrimaryKeyOfTag(tag: String): Any?
     suspend fun getTagByPrimaryKey(id: Any): Tag?
-    
+
     /**
      * @param tag the name of the tag whose parents must be found
-     * @return a [Flow] of a list of all generic tags which have in their collection of subTags ([Tag.GenericTag.subTags]), a tag whose name ([Tag.tag]) matches [tag]
+     * @return a [Flow] of a list of all generic tags which have in their
+     *    collection of subTags ([Tag.GenericTag.subTags]), a tag whose name
+     *    ([Tag.tag]) matches [tag]
      */
     fun findParentTags(tag: String): Flow<List<Tag>>
-    
+
     /**
      * @param tag the name of the tag whose children are to be found
-     * @return a flow of the list of tags which are subTags ([Tag.GenericTag.subTags]) of a tag whose name ([Tag.tag]) matches [tag]
+     * @return a flow of the list of tags which are subTags
+     *    ([Tag.GenericTag.subTags]) of a tag whose name ([Tag.tag]) matches
+     *    [tag]
      */
     fun findChildrenOf(tag: String): Flow<List<Tag>>
-    
+
     /**
-     *
      * @param tag the name of the tag whose ancestors are to be found
-     * @return a [Flow] of a [List]  of all ancestors of a tag ([Tag]) whose name ([Tag.tag]) matches [tag]
+     * @return a [Flow] of a [List] of all ancestors of a tag ([Tag]) whose
+     *    name ([Tag.tag]) matches [tag]
      */
     fun findWithAllAncestors(tag: String): Flow<List<Tag>>
-    
+
     /**
-     *
      * @param tag the name of the tag whose descendants are to be found
-     * @return a [Flow] of a [List]  of all descendants of a tag ([Tag]) whose name ([Tag.tag]) matches [tag]
+     * @return a [Flow] of a [List] of all descendants of a tag ([Tag]) whose
+     *    name ([Tag.tag]) matches [tag]
      */
     fun findWithAllDescendants(tag: String): Flow<List<Tag>>
-    
+
     /**
-     * @return all tags stored in the database including special tags (category, status, tag, highlight)
+     * @return all tags stored in the database including special tags
+     *    (category, status, tag, highlight)
      */
     fun getAllTags(): Flow<List<Tag>>
-    
+
     /**
-     * @return all tags, excluding special tags (category, status, tag, highlight)
+     * @return all tags, excluding special tags (category, status, tag,
+     *    highlight)
      */
     fun getTags(): Flow<List<Tag>>
-    
+
     /**
      * Match generic tags
      *
@@ -52,7 +61,7 @@ interface TagRepository {
      */
     fun matchTags(vararg tags: String): Flow<List<Tag>>
     fun getCategories(): Flow<List<Tag>>
-    
+
     /**
      * Match categories
      *
@@ -60,7 +69,7 @@ interface TagRepository {
      * @return
      */
     fun matchCategories(vararg categories: String): Flow<List<Tag>>
-    
+
     /**
      * Get highlight tag
      *
@@ -69,7 +78,7 @@ interface TagRepository {
     suspend fun getHighlightTag(): Tag
     fun getPriorityTags(): Flow<List<Tag>>
     fun getStatusTags(): Flow<List<Tag>>
-    
+
     /**
      * Delete tag
      *

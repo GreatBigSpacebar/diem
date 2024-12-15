@@ -5,9 +5,6 @@ import core.diem.lib.entities.plan.PHASE_BASE_NAME
 import core.diem.lib.entities.plan.PROJECT_BASE_NAME
 import core.diem.lib.entities.plan.Plan
 import core.diem.lib.entities.plan.TASK_BASE_NAME
-import core.diem.lib.entities.plan.ext.isGroup
-import core.diem.lib.entities.plan.ext.isProject
-import core.diem.lib.entities.plan.ext.isTask
 import core.diem.lib.entities.plan.ext.resolveKind
 import core.diem.lib.entities.plan.request.PlanResultEntry
 import data.diem.lib.querydsl.RealmDslTokens.ANY
@@ -25,69 +22,64 @@ import data.diem.lib.querydsl.qF
 import data.diem.lib.querydsl.queryFormat
 import data.diem.lib.querydsl.subQuery
 import data.diem.lib.tag.RealmTag
+import data.diem.lib.utils.resultstransformer.ListTransformer
 import io.realm.kotlin.MutableRealm
 import io.realm.kotlin.TypedRealm
 import io.realm.kotlin.UpdatePolicy
 import io.realm.kotlin.query.RealmQuery
+import io.realm.kotlin.types.BaseRealmObject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.mongodb.kbson.ObjectId
 
 
 fun TypedRealm.realmPlan() =
-    query(RealmPlan::class)
+    query(RealmPlan::class).distinctId()
 
-fun RealmQuery<RealmPlan>.mapProjectResults(): Flow<List<PlanResultEntry<Plan.Project>>> {
+@Deprecated(
+    message = "deprecated due to instability and performance issues. use newer `transformResults` function.",
+    replaceWith = ReplaceWith(
+        expression = "transformResults()", "data.diem.lib.plan.transformResults"
+    ),
+    level = DeprecationLevel.WARNING
+
+)
+fun RealmQuery<RealmPlan>.mapResults(): Flow<List<PlanResultEntry<Plan>>> {
+    return asFlow().map { it.list.map { realmPlan -> resultOf(realmPlan) } }
+}
+
+
+fun <P : Any, T : BaseRealmObject> RealmQuery<T>.transformResultsAsFlow(
+    transform: (T) -> P,
+    match: (P, T) -> Boolean
+): Flow<ListTransformer<P, T>> {
     return asFlow().map {
-        it.list
-            .filter { foundPlan ->
-                foundPlan.isProject()
-            }
-            .map { realmPlan ->
-                val resultPlan = realmPlan.resolveKind()
-                require(resultPlan is Plan.Project)
-                PlanResultEntry(realmPlan._id, resultPlan)
-            }
+        ListTransformer(
+            it.list,
+            transform,
+            match
+        )
     }
 }
 
-fun RealmQuery<RealmPlan>.mapGroupResults(): Flow<List<PlanResultEntry<Plan.Group>>> {
-    return asFlow().map {
-        it.list
-            .filter { foundPlan ->
-                foundPlan.isGroup()
-            }
-            .map { realmPlan ->
-                val resultPlan = realmPlan.resolveKind()
-                require(resultPlan is Plan.Group)
-                PlanResultEntry(realmPlan._id, resultPlan)
-            }
-    }
+fun RealmQuery<RealmPlan>.transformPlanResultsAsFlow(): Flow<List<PlanResultEntry<Plan>>> {
+    return transformResultsAsFlow(
+        transform = {
+            PlanResultEntry(
+                it._id,
+                it.resolveKind()
+            )
+        },
+        match = { transformedResult, result ->
+            require(transformedResult.key is ObjectId)
+            result._id.toHexString() == (transformedResult.key as ObjectId).toHexString()
+        }
+    )
+
 }
 
-fun RealmQuery<RealmPlan>.mapTaskResults(): Flow<List<PlanResultEntry<Plan.Task>>> {
-    return asFlow().map {
-        it.list
-            .filter { foundPlan ->
-                foundPlan.isTask()
-            }
-            .map { realmPlan ->
-                val resultPlan = realmPlan.resolveKind()
-                require(resultPlan is Plan.Task)
-                PlanResultEntry(realmPlan._id, resultPlan)
-            }
-    }
-}
-
-inline fun <reified T : Plan> RealmQuery<RealmPlan>.mapResults(): Flow<List<PlanResultEntry<T>>> {
-    return asFlow().map { it.list.map { realmPlan -> realmPlan.result<T>() } }
-}
-
-inline fun <reified T : Plan> RealmPlan.result() = let {
-    val resultPlan = it.resolveKind()
-    require(resultPlan is T)
-    PlanResultEntry(it._id, resultPlan)
-}
+fun resultOf(realmPlan: RealmPlan): PlanResultEntry<Plan> =
+    PlanResultEntry(realmPlan._id, realmPlan)
 
 fun RealmQuery<RealmPlan>.distinctId() =
     distinct(RealmPlan::_id.name)
