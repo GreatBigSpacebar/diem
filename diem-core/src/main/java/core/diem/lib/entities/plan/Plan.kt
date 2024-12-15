@@ -1,12 +1,16 @@
+/*
+ * Copyright (c) 2024. Isheanopa Gerald Marembo
+ */
+
 package core.diem.lib.entities.plan
 
 import core.diem.lib.entities.Priority
 import core.diem.lib.entities.Status
 import core.diem.lib.entities.plan.Plan.Task
-import core.diem.lib.entities.tag.ext.asCategory
-import core.diem.lib.entities.tag.ext.asPriority
-import core.diem.lib.entities.tag.ext.asStatus
-import core.diem.lib.tag.Tag
+import core.diem.lib.entities.tag.Tag
+import core.diem.lib.entities.tag.ext.asCategoryTag
+import core.diem.lib.entities.tag.ext.asPriorityTag
+import core.diem.lib.entities.tag.ext.asStatusTag
 
 
 /**
@@ -151,7 +155,7 @@ val Plan.category: Tag.Category?
     get() = try {
         tags
             .first { it.kind() == Tag.Kind.Category }
-            .asCategory()
+            .asCategoryTag()
     } catch (e: NoSuchElementException) {
         null
     }
@@ -159,7 +163,7 @@ val Plan.status: Status
     get() = try {
         tags
             .first { it.kind() == Tag.Kind.Status }
-            .asStatus().status
+            .asStatusTag().status
     } catch (e: NoSuchElementException) {
         Status.Unassigned
     }
@@ -167,7 +171,7 @@ val Plan.priority: Priority
     get() = try {
         tags
             .first { it.kind() == Tag.Kind.Priority }
-            .asPriority().priority
+            .asPriorityTag().priority
     } catch (e: NoSuchElementException) {
         Priority.Unassigned
     }
@@ -176,8 +180,6 @@ val Plan.isHighlighted: Boolean
         tags.any { it.kind() == Tag.Kind.Highlight }
 
 val Plan.isComplete: Boolean
-    get() = status?.let { it == Status.Complete } ?: false
-val Plan.normalTags: List<Tag>
-    get() = tags.filter {
-        it.kind() == Tag.Kind.Generic
-    }
+    get() = status == Status.Complete
+val Plan.genericTags: List<Tag>
+    get() = tags.filter { it.kind() == Tag.Kind.Generic }
