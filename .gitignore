@@ -18,3 +18,4 @@ captures
 **/xcshareddata/WorkspaceSettings.xcsettings
 .realm
 .realm.lock
+diem-data/tag-repository_realm-impl-test.realm.lock

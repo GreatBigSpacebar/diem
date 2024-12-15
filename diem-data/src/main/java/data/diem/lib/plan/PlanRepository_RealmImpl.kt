@@ -255,10 +255,93 @@ class PlanRepository_RealmImpl(private val realm: Realm) : PlanRepository {
             .mapResults()
     }
 
+    override suspend fun convertPlan(key: Any, kind: Plan.Kind, dumpChildren: Boolean): Any? {
 
-    override suspend fun deletePlan(key: Any, recursive: Boolean) {
-        require(key is ObjectId)
+        require(key is ObjectId) { "passed key $key is not `ObjectId`" }
 
+        var newPlanId: ObjectId? = null
+        realm.write {
+            val targetPlan = realmPlan()
+                .objectId(key)
+                .findFirst()
+
+            if (kind == targetPlan.kind()) {
+                return@write
+            }
+
+            // Convert
+
+            when (kind) {
+                Plan.Kind.Generic, Plan.Kind.Phase -> return@write // Disallow conversion to Generic Plan
+
+                Plan.Kind.Task -> {
+                    NewPlan.task {
+                        name(targetPlan.simpleTitle)
+                        note(targetPlan.note)
+                        priority(targetPlan.priority)
+                        status(targetPlan.status)
+                        targetPlan.category?.let {
+                            category(it)
+                        }
+                    }.let {
+                        val newPlan = copyAsNewRealmPlan(it)
+                        newPlanId = newPlan._id
+                        findLatest(newPlan)?.tags?.addAll(targetPlan.tags)
+                    }
+                }
+
+                Plan.Kind.Group -> {
+
+                    NewPlan.group {
+                        name(targetPlan.simpleTitle)
+                        note(targetPlan.note)
+                        priority(targetPlan.priority)
+                        status(targetPlan.status)
+                        targetPlan.category?.let {
+                            category(it)
+                        }
+                    }.let {
+                        val newPlan = copyAsNewRealmPlan(it)
+                        newPlanId = newPlan._id
+                        findLatest(newPlan)?.tags?.addAll(targetPlan.tags)
+                    }
+                }
+
+                Plan.Kind.Project -> {
+                    NewPlan.project {
+                        name(targetPlan.simpleTitle)
+                        note(targetPlan.note)
+                        priority(targetPlan.priority)
+                        status(targetPlan.status)
+                        targetPlan.category?.let {
+                            category(it)
+                        }
+                    }.let {
+                        val newPlan = copyAsNewRealmPlan(it)
+                        newPlanId = newPlan._id
+                        findLatest(newPlan)?.tags?.addAll(targetPlan.tags)
+                    }
+                }
+            }
+            // Dump / Migrate Children
+            if (
+                dumpChildren
+                && targetPlan.kind() != Plan.Kind.Task
+                && targetPlan.subPlans.isNotEmpty()
+            ) {
+                targetPlan.subPlans.forEach { subPlan ->
+                    findLatest(subPlan)?.let { latestInstance ->
+                        delete(
+                            latestInstance
+                        )
+                    }
+                }
+            }
+            // delete original
+            findLatest(targetPlan)?.let { delete(it) }
+        }
+        return newPlanId
+    }
         realm.write {
             val targetPlan = realmPlan()
                 .objectId(key)
