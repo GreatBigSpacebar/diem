@@ -1,3 +1,7 @@
+/*
+ * Copyright (c) 2024. Isheanopa Gerald Marembo
+ */
+
 package io.diem.app.presentation.locations.planviewer
 
 import android.util.Log
@@ -10,8 +14,14 @@ import androidx.lifecycle.viewModelScope
 import core.diem.lib.entities.Priority
 import core.diem.lib.entities.Status
 import core.diem.lib.entities.plan.Plan
+import core.diem.lib.entities.plan.Plan.Companion.simpleTitle
+import core.diem.lib.entities.plan.category
 import core.diem.lib.entities.plan.dsl.NewPlan
+import core.diem.lib.entities.plan.genericTags
+import core.diem.lib.entities.plan.priority
 import core.diem.lib.entities.plan.request.PlanResultEntry
+import core.diem.lib.entities.plan.status
+import core.diem.lib.entities.tag.Tag
 import core.diem.lib.presentation.locus.planviewer.PlanViewerEvent
 import core.diem.lib.presentation.locus.planviewer.PlanViewerEventHandler
 import core.diem.lib.presentation.locus.planviewer.usecases.PlanViewerUseCases
@@ -22,8 +32,15 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
+
 data class PlanViewerState(
-    val result: PlanResultEntry<Plan> = PlanResultEntry(0, NewPlan.task("")),
+    val result: PlanResultEntry<Plan> = PlanResultEntry(0, NewPlan.task()),
+    val titleValue: String = result.plan.simpleTitle,
+    val noteValue: String = result.plan.note,
+    val priority: Priority = result.plan.priority,
+    val status: Status = result.plan.status,
+    val tags: List<Tag> = result.plan.genericTags,
+    val category: Tag.Category? = result.plan.category,
 )
 
 class PlanViewerViewModel(
@@ -63,6 +80,7 @@ class PlanViewerViewModel(
             }
 
             is PlanViewerEvent.ConvertPlan -> {
+                useCases
                 notDone() /*TODO("Not Ready")*/
             }
 
