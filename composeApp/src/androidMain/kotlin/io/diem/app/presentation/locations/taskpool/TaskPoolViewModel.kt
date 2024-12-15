@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
-data class TaskPoolState(val list: List<PlanResultEntry<Plan.Task>> = emptyList())
+data class TaskPoolState(val list: List<PlanResultEntry<Plan>> = emptyList())
 
 class TaskPoolViewModel(private val usecases: TaskPoolUseCases) : TaskPool, ViewModel() {
     private val _state = mutableStateOf(TaskPoolState())
