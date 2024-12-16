@@ -1,3 +1,7 @@
+/*
+ * Copyright (c) 2024. Isheanopa Gerald Marembo
+ */
+
 package io.diem.app.presentation.navigation.destination
 
 import androidx.compose.runtime.Composable
@@ -5,7 +9,7 @@ import androidx.navigation.NavHostController
 import io.diem.app.presentation.locations.planviewer.PlanViewerLocation
 import io.diem.app.presentation.locations.planviewer.PlanViewerViewModel
 import io.diem.app.presentation.locations.planviewer.planViewer
-import io.diem.app.presentation.locations.planviewer.screen.PlanViewerScreenA
+import io.diem.app.presentation.locations.planviewer.screen.PlanViewerScreen
 import io.diem.app.presentation.locations.taskpool.TaskPoolLocation
 import io.diem.app.presentation.locations.taskpool.TaskPoolViewModel
 import io.diem.app.presentation.locations.taskpool.screen.TaskPoolScreen
@@ -22,7 +26,8 @@ fun TaskPoolLocation.Screen(navHostController: NavHostController, viewmodel: Tas
         onOpenTask = {
             navHostController.planViewer(it)
         },
-    )
+
+        )
     this
 }
 
@@ -31,12 +36,10 @@ fun PlanViewerLocation.Screen(
     navHostController: NavHostController,
     viewmodel: PlanViewerViewModel,
 ) {
-    PlanViewerScreenA(
+    PlanViewerScreen(
         plan = viewmodel.state.value.result.plan,
         onEvent = viewmodel::onEvent,
         onNavigateBack = { navHostController.popBackStackSafely() },
-        onOpenPlan = { },
-        onConvertPlan = { },
     )
     this
 }

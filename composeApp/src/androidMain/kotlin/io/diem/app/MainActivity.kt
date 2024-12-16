@@ -1,3 +1,7 @@
+/*
+ * Copyright (c) 2024. Isheanopa Gerald Marembo
+ */
+
 package io.diem.app
 
 import android.os.Bundle
@@ -22,7 +26,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme {
-                AndroidApp()
+                Surface(color = MaterialTheme.colorScheme.surface) {
+                    AndroidApp()
+                }
             }
         }
     }
@@ -33,7 +39,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AndroidApp() {
     RootNavigator(startDestination = TaskPoolLocation) { NHC ->
-        location(TaskPoolLocation) {NBSE->
+        location(TaskPoolLocation) { NBSE ->
             val vm: TaskPoolViewModel = koinViewModel()
             TaskPoolLocation.Screen(NHC, vm)
         }

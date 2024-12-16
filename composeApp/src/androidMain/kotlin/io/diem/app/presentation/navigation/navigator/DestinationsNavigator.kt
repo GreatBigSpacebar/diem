@@ -37,3 +37,60 @@ fun Navigator(
         builder(navHostController)
     }
 }
+
+/*
+@Composable
+fun RootNavigator(
+    startDestination: Destination,
+    builder: NavGraphBuilder.(NavHostController, MutableSet<Destination>) -> Unit
+) {
+    Navigator(
+        rememberNavController(),
+        startDestination,
+        builder
+    )
+}
+
+@Composable
+fun Navigator(
+    navHostController: NavHostController = rememberNavController(),
+    startDestination: Destination,
+    builder: NavGraphBuilder.(NavHostController, MutableSet<Destination>) -> Unit,
+) {
+
+    val rootDestinations = remember {
+        mutableSetOf<Destination>()
+    }
+    Scaffold(
+        bottomBar = {
+            BottomNavigation {
+                rootDestinations.forEach {
+                    BottomNavigationItem(
+                        selected = false,
+                        onClick = {
+                            navHostController.navigate(it.genericRoute)
+                        },
+                        icon = {
+                            Icon(
+                                imageVector = it.locationSymbol,
+                                contentDescription = "navigate to ${it.simpleName}"
+                            )
+                        }
+                    )
+                }
+            }
+        }
+    ) {
+        NavHost(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(it)
+                .systemBarsPadding()
+                .navigationBarsPadding(),
+            navController = navHostController,
+            startDestination = startDestination.genericRoute
+        ) {
+            builder(navHostController, rootDestinations)
+        }
+    }
+}*/
