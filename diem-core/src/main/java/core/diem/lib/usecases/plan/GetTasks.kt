@@ -6,7 +6,7 @@ import core.diem.lib.entities.plan.request.PlanResultEntry
 import kotlinx.coroutines.flow.Flow
 
 data class GetTasks(val repository: PlanRepository) {
-    operator fun invoke(): Flow<List<PlanResultEntry<Plan.Task>>> {
+    operator fun invoke(): Flow<List<PlanResultEntry<Plan>>> {
         return repository.getAllTasks()
     }
 }

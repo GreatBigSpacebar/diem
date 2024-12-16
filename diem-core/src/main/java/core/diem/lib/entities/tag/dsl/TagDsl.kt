@@ -1,6 +1,10 @@
-package core.diem.lib.tag.dsl
+/*
+ * Copyright (c) 2024. Isheanopa Gerald Marembo
+ */
 
-import core.diem.lib.tag.Tag
+package core.diem.lib.entities.tag.dsl
+
+import core.diem.lib.entities.tag.Tag
 
 typealias NewTag = Tag.Companion.TagBuilder
 

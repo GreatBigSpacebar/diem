@@ -6,7 +6,7 @@ import core.diem.lib.entities.plan.request.PlanResultEntry
 import kotlinx.coroutines.flow.Flow
 
 data class SearchTasks(val repository: PlanRepository) {
-    operator fun invoke(searchQuery: String): Flow<List<PlanResultEntry<Plan.Task>>> {
+    operator fun invoke(searchQuery: String): Flow<List<PlanResultEntry<Plan>>> {
         return repository.searchTasks(searchQuery)
     }
 }

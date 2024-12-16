@@ -1,9 +1,13 @@
+/*
+ * Copyright (c) 2024. Isheanopa Gerald Marembo
+ */
+
 package core.diem.lib.entities.plan.request
 
 import core.diem.lib.entities.Priority
 import core.diem.lib.entities.Status
 import core.diem.lib.entities.plan.Plan
-import core.diem.lib.tag.Tag
+import core.diem.lib.entities.tag.Tag
 
 data class PlanRequest(
     val strictMode: Boolean,

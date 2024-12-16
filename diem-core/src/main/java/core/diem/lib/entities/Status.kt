@@ -1,3 +1,7 @@
+/*
+ * Copyright (c) 2024. Isheanopa Gerald Marembo
+ */
+
 package core.diem.lib.entities
 
 enum class Status {
@@ -9,6 +13,7 @@ enum class Status {
     Cancelled;
 
     companion object {
+        val DEFAULT = Waiting
         val DefaultAvailableStatuses = setOf(
             Complete,
             Active,
