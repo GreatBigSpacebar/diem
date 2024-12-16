@@ -13,26 +13,35 @@ sealed interface DiemDestination {
 
     abstract class DiemLocation(
         override val id: String,
+        override val simpleName: String,
         override val requiredParameters: List<NamedNavArgument>,
         override val optionalParameters: List<NamedNavArgument>,
         override val deepLinks: List<NavDeepLink>,
-    ) : Destination.Location(id, requiredParameters, optionalParameters, deepLinks)
+    ) : Destination.Location(id, simpleName, requiredParameters, optionalParameters, deepLinks)
 
     abstract class DiemLocus(
         override val id: String,
+        override val simpleName: String,
         override val requiredParameters: List<NamedNavArgument>,
         override val optionalParameters: List<NamedNavArgument>,
         override val deepLinks: List<NavDeepLink>,
         override val loci: Set<DiemLocation>,
-    ) : Destination.Locus(id, requiredParameters, optionalParameters, deepLinks, loci)
+    ) : Destination.Locus(id, simpleName, requiredParameters, optionalParameters, deepLinks, loci)
 
     companion object {
 
         private val existingDestinations: MutableSet<String> = mutableSetOf()
 
-        fun <T : DiemLocation> NavGraphBuilder.locus(locus: DiemLocus, resolveScreen: @Composable DiemLocation.(NavBackStackEntry) -> Unit) {
+        fun <T : DiemLocation> NavGraphBuilder.locus(
+            locus: DiemLocus,
+            resolveScreen: @Composable DiemLocation.(NavBackStackEntry) -> Unit
+        ) {
             val registeredId = locus.id.registeredLocusId()
-            navigation(route = locus.genericRoute, startDestination = locus.loci.first().genericRoute) {
+
+                        navigation(
+                route = locus.genericRoute,
+                startDestination = locus.loci.first().genericRoute
+            ) {
                 require(!existingDestinations.contains(registeredId)) {
                     LOCUS_ALREADY_EXISTS_ERROR.format(registeredId)
                 }
@@ -41,9 +50,13 @@ sealed interface DiemDestination {
                 }
             }
             existingDestinations.add(registeredId)
+
         }
 
-        fun <T : DiemLocation> NavGraphBuilder.location(location: T, resolveScreen: @Composable T.(NavBackStackEntry) -> Unit) {
+        fun <T : DiemLocation> NavGraphBuilder.location(
+            location: T,
+            resolveScreen: @Composable T.(NavBackStackEntry) -> Unit
+        ) {
             val registeredId = location.id.registeredLocationId()
             require(!existingDestinations.contains(registeredId)) {
                 LOCATION_ALREADY_EXISTS_ERROR.format(registeredId)
