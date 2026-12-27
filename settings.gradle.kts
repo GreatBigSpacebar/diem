@@ -28,6 +28,10 @@ dependencyResolutionManagement {
     }
 }
 
-include(":composeApp")
-include(":diem-core")
-include(":diem-data")
+include(":core")
+include(":shared")
+include(":server")
+include(":app:shared")
+include(":app:androidApp")
+include(":app:desktopApp")
+include(":app:webApp")
