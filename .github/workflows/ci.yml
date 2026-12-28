@@ -1,0 +1,45 @@
+name: Diem CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run unit tests (core, shared, server, Android host)
+        run: |
+          ./gradlew \
+            :core:desktopTest \
+            :core:testAndroidHostTest \
+            :shared:desktopTest \
+            :shared:testAndroidHostTest \
+            :server:test \
+            --console=plain
+
+      - name: Compile and package all targets (Android, Desktop, WasmJS, Server)
+        run: |
+          ./gradlew \
+            :app:androidApp:assembleDebug \
+            :app:desktopApp:compileKotlin \
+            :app:webApp:compileKotlinWasmJs \
+            :shared:compileTestKotlinWasmJs \
+            :server:compileKotlin \
+            --console=plain

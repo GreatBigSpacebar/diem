@@ -2,26 +2,34 @@ package io.diem.server
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
-import core.diem.lib.entities.plan.Plan
-import data.diem.lib.plan.PlanRepositoryImpl
-import data.diem.lib.storage.DiemDatabase
+import core.diem.lib.entities.Priority
+import core.diem.lib.entities.Status
+import core.diem.lib.model.Task
+import data.diem.lib.repository.ItemRepositoryImpl
+import data.diem.lib.storage.DiemStore
+import data.diem.lib.storage.createPlatformFileStore
 import data.diem.lib.storage.createPlatformStore
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.net.InetAddress
 import java.net.InetSocketAddress
 
 @Serializable
 data class HealthResponse(
     val status: String = "ok",
     val service: String = "diem-server",
-    val plansCount: Int,
+    val workspacesCount: Int,
+    val itemsCount: Int,
+    val blocksCount: Int,
     val tagsCount: Int,
+    val presetsCount: Int,
 )
 
 @Serializable
 data class CreateTaskRequest(
+    val workspaceId: String = "ws_personal",
     val title: String,
     val note: String = "",
 )
@@ -29,49 +37,55 @@ data class CreateTaskRequest(
 @Serializable
 data class ErrorResponse(val error: String)
 
-fun main() {
-    val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
+fun createDiemServer(
+    port: Int = 8080,
+    store: DiemStore = DiemStore(createPlatformStore()),
+    itemRepository: ItemRepositoryImpl = ItemRepositoryImpl(store, createPlatformFileStore()),
+): HttpServer {
     val json = Json {
         prettyPrint = true
         ignoreUnknownKeys = true
         encodeDefaults = true
+        classDiscriminator = "kind"
     }
 
-    val database = DiemDatabase(createPlatformStore())
-    val planRepository = PlanRepositoryImpl(database)
-
-    val server = HttpServer.create(InetSocketAddress(port), 0)
+    // Locked strictly to localhost (127.0.0.1); attachments are never served over HTTP.
+    val loopback = InetAddress.getByName("127.0.0.1")
+    val server = HttpServer.create(InetSocketAddress(loopback, port), 0)
 
     server.createContext("/health") { exchange ->
-        val snap = database.snapshot.value
+        val s = store.state.value
         exchange.sendJson(
             200,
             json.encodeToString(
                 HealthResponse(
-                    plansCount = snap.plans.size,
-                    tagsCount = snap.tags.size,
+                    workspacesCount = s.workspaces.size,
+                    itemsCount = s.items.size,
+                    blocksCount = s.blocks.size,
+                    tagsCount = s.tags.size,
+                    presetsCount = s.presets.size,
                 ),
             ),
         )
     }
 
-    server.createContext("/api/snapshot") { exchange ->
+    server.createContext("/api/workspaces") { exchange ->
         if (exchange.requestMethod != "GET") {
             exchange.sendJson(405, json.encodeToString(ErrorResponse("Method not allowed")))
             return@createContext
         }
-        exchange.sendJson(200, json.encodeToString(database.snapshot.value))
+        exchange.sendJson(200, json.encodeToString(store.state.value.workspaces))
     }
 
-    server.createContext("/api/plans") { exchange ->
+    server.createContext("/api/items") { exchange ->
         when (exchange.requestMethod) {
-            "GET" -> exchange.sendJson(200, json.encodeToString(database.snapshot.value.plans))
+            "GET" -> exchange.sendJson(200, json.encodeToString(store.state.value.items))
             "DELETE" -> {
-                val id = exchange.requestURI.path.removePrefix("/api/plans").trim('/')
+                val id = exchange.requestURI.path.removePrefix("/api/items").trim('/')
                 if (id.isBlank()) {
-                    exchange.sendJson(400, json.encodeToString(ErrorResponse("Missing plan id")))
+                    exchange.sendJson(400, json.encodeToString(ErrorResponse("Missing item id")))
                 } else {
-                    runBlocking { planRepository.deletePlan(id, recursive = false) }
+                    runBlocking { itemRepository.delete(id) }
                     exchange.sendJson(204, "")
                 }
             }
@@ -82,7 +96,7 @@ fun main() {
     server.createContext("/api/tasks") { exchange ->
         when (exchange.requestMethod) {
             "GET" -> {
-                val tasks = database.snapshot.value.plans.filter { it.kind == Plan.Kind.Task.ordinal }
+                val tasks = store.state.value.items.filterIsInstance<Task>()
                 exchange.sendJson(200, json.encodeToString(tasks))
             }
             "POST" -> {
@@ -93,20 +107,30 @@ fun main() {
                     return@createContext
                 }
                 val created = runBlocking {
-                    val entry = planRepository.createNewPlan(Plan.Kind.Task, req.title)
-                    if (req.note.isNotBlank()) {
-                        planRepository.updatePlanNote(entry.key, req.note)
-                    }
-                    database.snapshot.value.plans.firstOrNull { it.id == entry.key.toString() }
+                    val id = itemRepository.nextId("task")
+                    val task = Task(
+                        id = id,
+                        workspaceId = req.workspaceId,
+                        title = req.title.trim(),
+                        note = req.note.trim(),
+                        status = Status.Active,
+                        priority = Priority.DEFAULT,
+                    )
+                    itemRepository.upsert(task)
+                    task
                 }
-                if (created != null) {
-                    exchange.sendJson(201, json.encodeToString(created))
-                } else {
-                    exchange.sendJson(500, json.encodeToString(ErrorResponse("Failed to create task")))
-                }
+                exchange.sendJson(201, json.encodeToString(created))
             }
             else -> exchange.sendJson(405, json.encodeToString(ErrorResponse("Method not allowed")))
         }
+    }
+
+    server.createContext("/api/blocks") { exchange ->
+        if (exchange.requestMethod != "GET") {
+            exchange.sendJson(405, json.encodeToString(ErrorResponse("Method not allowed")))
+            return@createContext
+        }
+        exchange.sendJson(200, json.encodeToString(store.state.value.blocks))
     }
 
     server.createContext("/api/tags") { exchange ->
@@ -114,11 +138,25 @@ fun main() {
             exchange.sendJson(405, json.encodeToString(ErrorResponse("Method not allowed")))
             return@createContext
         }
-        exchange.sendJson(200, json.encodeToString(database.snapshot.value.tags))
+        exchange.sendJson(200, json.encodeToString(store.state.value.tags))
+    }
+
+    server.createContext("/api/presets") { exchange ->
+        if (exchange.requestMethod != "GET") {
+            exchange.sendJson(405, json.encodeToString(ErrorResponse("Method not allowed")))
+            return@createContext
+        }
+        exchange.sendJson(200, json.encodeToString(store.state.value.presets))
     }
 
     server.executor = null
-    println("Diem server listening on http://0.0.0.0:$port")
+    return server
+}
+
+fun main() {
+    val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
+    val server = createDiemServer(port = port)
+    println("Diem server listening on http://127.0.0.1:${server.address.port}")
     server.start()
 }
 

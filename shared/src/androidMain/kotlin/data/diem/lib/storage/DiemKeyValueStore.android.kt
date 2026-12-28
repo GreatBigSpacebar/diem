@@ -3,7 +3,7 @@ package data.diem.lib.storage
 import android.content.Context
 import java.io.File
 
-private const val STORE_FILE_NAME = "diem_store_v1.json"
+private const val DB_DIR_NAME = "diem_db"
 
 private var appContextRef: Context? = null
 
@@ -11,38 +11,53 @@ fun initAndroidStorage(context: Context) {
     appContextRef = context.applicationContext
 }
 
-private class AndroidFileStore(private val context: Context) : DiemKeyValueStore {
-    private val storeFile: File
-        get() = File(context.filesDir, STORE_FILE_NAME)
+internal fun androidAppContextOrNull(): Context? = appContextRef
 
-    override fun read(): String? {
-        return runCatching {
-            val file = storeFile
+private class AndroidTableStore(private val context: Context) : DiemKeyValueStore {
+    private val dbDir: File
+        get() = File(context.filesDir, DB_DIR_NAME).apply { mkdirs() }
+
+    override fun readTable(table: String): String? {
+        return try {
+            val file = File(dbDir, "$table.json")
             if (file.exists()) file.readText() else null
-        }.getOrNull()
+        } catch (_: Throwable) {
+            null
+        }
     }
 
-    override fun write(content: String) {
-        val file = storeFile
-        file.parentFile?.mkdirs()
-        val tempFile = File(file.parentFile, "$STORE_FILE_NAME.tmp")
+    override fun writeTable(table: String, content: String) {
+        val dir = dbDir
+        val file = File(dir, "$table.json")
+        val tempFile = File(dir, "$table.json.tmp")
         tempFile.writeText(content)
         if (!tempFile.renameTo(file)) {
             file.writeText(content)
             tempFile.delete()
         }
     }
+
+    override fun backupCorruptTable(table: String, rawContent: String) {
+        try {
+            File(dbDir, "$table.corrupt.json").writeText(rawContent)
+        } catch (_: Throwable) {
+            // Best-effort backup
+        }
+    }
 }
 
-private class InMemoryFallbackStore : DiemKeyValueStore {
-    private var data: String? = null
-    override fun read(): String? = data
-    override fun write(content: String) {
-        data = content
+private class InMemoryTableFallback : DiemKeyValueStore {
+    private val tables = mutableMapOf<String, String>()
+    override fun readTable(table: String): String? = tables[table]
+    override fun writeTable(table: String, content: String) {
+        tables[table] = content
+    }
+    override fun backupCorruptTable(table: String, rawContent: String) {
+        tables["$table.corrupt"] = rawContent
     }
 }
 
 actual fun createPlatformStore(): DiemKeyValueStore {
     val ctx = appContextRef
-    return if (ctx != null) AndroidFileStore(ctx) else InMemoryFallbackStore()
+    return if (ctx != null) AndroidTableStore(ctx) else InMemoryTableFallback()
 }

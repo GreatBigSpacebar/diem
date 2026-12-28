@@ -1,8 +1,9 @@
 package io.diem.app
 
-import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -11,31 +12,44 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ListAlt
-import androidx.compose.material.icons.automirrored.rounded.ListAlt
-import androidx.compose.material.icons.outlined.Tag
-import androidx.compose.material.icons.outlined.Workspaces
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DynamicFeed
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.TableRows
 import androidx.compose.material.icons.rounded.Tag
-import androidx.compose.material.icons.rounded.Workspaces
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,319 +58,559 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import core.diem.lib.presentation.TagManager
-import core.diem.lib.presentation.locus.library.usecases.LibraryUseCases
-import core.diem.lib.presentation.locus.planviewer.usecases.PlanViewerUseCases
-import core.diem.lib.presentation.locus.taskpool.usecases.TaskPoolUseCases
-import io.diem.app.state.DiemTab
-import io.diem.app.state.LibraryController
-import io.diem.app.state.PlanViewerController
-import io.diem.app.state.TagsController
-import io.diem.app.state.TaskPoolController
+import core.diem.lib.entities.Status
+import core.diem.lib.model.ItemType
+import core.diem.lib.model.SavedView
+import core.diem.lib.model.SchedulerPreset
+import core.diem.lib.model.ViewKind
+import core.diem.lib.model.Window
+import io.diem.app.state.DiemNavTarget
+import io.diem.app.state.DiemStateController
 import io.diem.app.theme.DiemTheme
+import io.diem.app.ui.components.CustomFieldCreatorDialog
+import io.diem.app.ui.components.DeadlineInheritanceDialog
 import io.diem.app.ui.components.DiemBrandMark
-import io.diem.app.ui.screens.LibraryScreen
-import io.diem.app.ui.screens.PlanViewerScreen
-import io.diem.app.ui.screens.TagsScreen
-import io.diem.app.ui.screens.TaskPoolScreen
+import io.diem.app.ui.components.FilterBuilderDialog
+import io.diem.app.ui.components.PresetEditorDialog
+import io.diem.app.ui.components.RecurrenceScopeDialog
+import io.diem.app.ui.components.ReschedulePromptDialog
+import io.diem.app.ui.components.WorkspaceCreatorDialog
+import io.diem.app.ui.screens.CalendarScreen
+import io.diem.app.ui.screens.FeedScreen
+import io.diem.app.ui.screens.ItemEditorPane
+import io.diem.app.ui.screens.SettingsScreen
+import io.diem.app.ui.screens.TableScreen
+import io.diem.app.ui.screens.TagsManageScreen
 import org.koin.mp.KoinPlatform.getKoin
-
 
 @Composable
 fun DiemApp() {
     val systemDark = isSystemInDarkTheme()
     var darkTheme by remember { mutableStateOf(systemDark) }
-
     val scope = rememberCoroutineScope()
-    val koin = remember {
-        getKoin()
-    }
-    val taskPoolController =
-        remember { TaskPoolController(koin.get<TaskPoolUseCases>(), scope) }
-    val libraryController =
-        remember { LibraryController(koin.get<LibraryUseCases>(), scope) }
-    val tagsController =
-        remember { TagsController(koin.get<TagManager>(), scope) }
-    val planViewerController = remember {
-        PlanViewerController(
-            koin.get<PlanViewerUseCases>(),
-            koin.get<TagManager>(),
-            scope
+    val koin = remember { getKoin() }
+
+    val controller = remember {
+        DiemStateController(
+            workspaceRepo = koin.get(),
+            itemRepo = koin.get(),
+            blockRepo = koin.get(),
+            fieldRepo = koin.get(),
+            attachmentRepo = koin.get(),
+            presetRepo = koin.get(),
+            viewRepo = koin.get(),
+            recurrenceRepo = koin.get(),
+            settingsRepo = koin.get(),
+            tagManager = koin.get(),
+            fileStore = koin.get(),
+            scope = scope,
         )
     }
 
-    var activeTab by remember { mutableStateOf(DiemTab.TaskPool) }
-    var selectedPlanKey by remember { mutableStateOf<String?>(null) }
+    val state by controller.state.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
 
-    val taskPoolState by taskPoolController.state.collectAsState()
-    val libraryState by libraryController.state.collectAsState()
-    val tagsState by tagsController.state.collectAsState()
-    val viewerState by planViewerController.state.collectAsState()
+    var showWorkspaceDialog by remember { mutableStateOf(false) }
+    var showCustomFieldDialog by remember { mutableStateOf(false) }
+    var editingPreset by remember { mutableStateOf<Pair<Boolean, SchedulerPreset?>?>(null) }
+    var filterDialogTarget by remember { mutableStateOf<SavedView?>(null) }
+    var windowRuleTarget by remember { mutableStateOf<Window?>(null) }
 
-    fun openPlan(absKey: String) {
-        selectedPlanKey = absKey
-        planViewerController.openPlan(absKey)
-    }
-
-    fun closePlan() {
-        selectedPlanKey = null
-        planViewerController.openPlan(null)
+    LaunchedEffect(state.toastMessage) {
+        val msg = state.toastMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        controller.dismissToast()
     }
 
     DiemTheme(darkTheme = darkTheme) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .windowInsetsPadding(WindowInsets.safeDrawing),
-        ) {
-            val isWideScreen = maxWidth >= 700.dp
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            contentWindowInsets = WindowInsets.safeDrawing,
+        ) { innerPadding ->
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                val isWide = maxWidth >= 760.dp
 
-            if (isWideScreen) {
-                // Tablet / Desktop / Web canonical NavigationRail + List-Detail layout
-                Row(modifier = Modifier.fillMaxSize()) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        header = {
-                            Column(
-                                modifier = Modifier.padding(
-                                    top = 12.dp,
-                                    bottom = 12.dp
-                                ),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                DiemBrandMark(size = 40.dp)
-                            }
-                        },
-                    ) {
-                        DiemTab.entries.forEach { tab ->
-                            val selected = activeTab == tab
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { activeTab = tab },
-                                icon = {
-                                    Icon(
-                                        imageVector = tab.iconFor(selected),
-                                        contentDescription = tab.label,
-                                    )
-                                },
-                                label = { Text(tab.label) },
-                            )
-                        }
-                        Spacer(Modifier.weight(1f))
-                        IconButton(
-                            onClick = { darkTheme = !darkTheme },
-                            modifier = Modifier.padding(bottom = 12.dp),
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Surface corrupt-table load error clearly without overwriting data
+                    state.loadError?.let { err ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Icon(
-                                imageVector = if (darkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                                contentDescription = "Toggle theme",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = err,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = controller::dismissLoadError) { Text("Dismiss") }
+                            }
                         }
                     }
 
-                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                    if (activeTab == DiemTab.Tags) {
-                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                            TagsScreen(
-                                state = tagsState,
-                                showCompactHeaderControls = false,
-                                isDarkTheme = darkTheme,
+                    if (isWide) {
+                        Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            // ClickUp-style left workspace rail
+                            WorkspaceRail(
+                                state = state,
+                                isDark = darkTheme,
                                 onToggleTheme = { darkTheme = !darkTheme },
-                                onCreateTag = tagsController::createTag,
-                                onCreateCategory = tagsController::createCategory,
-                                onRenameTag = tagsController::renameTag,
-                                onDeleteTag = tagsController::deleteTag,
-                                modifier = Modifier.widthIn(max = 900.dp),
+                                onNavigate = controller::navigate,
+                                onNewWorkspace = { showWorkspaceDialog = true },
+                                modifier = Modifier.width(216.dp).fillMaxHeight(),
                             )
+                            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                            // Main workspace/global canvas
+                            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                MainCanvas(
+                                    state = state,
+                                    controller = controller,
+                                    onOpenFilterDialog = { filterDialogTarget = it },
+                                    onOpenPresetEditor = { editingPreset = true to it },
+                                    onNewCustomField = { showCustomFieldDialog = true },
+                                    onNewWorkspace = { showWorkspaceDialog = true },
+                                )
+                            }
+
+                            // Side inspector pane when an item is selected
+                            if (state.selectedItem != null) {
+                                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                ItemEditorPane(
+                                    item = state.selectedItem,
+                                    state = state,
+                                    showBackButton = true,
+                                    onBack = { controller.selectItem(null) },
+                                    onSave = controller::saveItem,
+                                    onDelete = controller::deleteItem,
+                                    onAddDependency = { dep, pre -> controller.addDependency(dep, pre) },
+                                    onRemoveDependency = controller::removeDependency,
+                                    onToggleReleaseOnCancel = controller::toggleDependencyReleaseOnCancel,
+                                    onToggleInheritDeadline = controller::toggleDependencyInheritDeadline,
+                                    onAddLinkAttachment = { id, name, url -> controller.addLinkAttachment(id, name, url) },
+                                    onDeleteAttachment = controller::deleteAttachment,
+                                    onOpenWindowRuleBuilder = { windowRuleTarget = it },
+                                    modifier = Modifier.width(380.dp).fillMaxHeight(),
+                                )
+                            }
                         }
                     } else {
-                        // List pane
-                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                            Crossfade(targetState = activeTab) { tab ->
-                                when (tab) {
-                                    DiemTab.TaskPool -> TaskPoolScreen(
-                                        state = taskPoolState,
-                                        selectedPlanKey = selectedPlanKey,
-                                        showCompactHeaderControls = false,
-                                        isDarkTheme = darkTheme,
-                                        onToggleTheme = {
-                                            darkTheme = !darkTheme
-                                        },
-                                        requestAbstractKey = taskPoolController::requestAbstractKey,
-                                        onOpenPlan = ::openPlan,
-                                        onCreateTask = { title ->
-                                            taskPoolController.createTask(
-                                                title,
-                                                ::openPlan
-                                            )
-                                        },
-                                        onFilterChange = taskPoolController::setFilter,
-                                        onSortChange = taskPoolController::setSort,
-                                        onEvent = taskPoolController::onEvent,
-                                    )
-
-                                    DiemTab.Library -> LibraryScreen(
-                                        state = libraryState,
-                                        selectedPlanKey = selectedPlanKey,
-                                        showCompactHeaderControls = false,
-                                        isDarkTheme = darkTheme,
-                                        onToggleTheme = {
-                                            darkTheme = !darkTheme
-                                        },
-                                        requestAbstractKey = libraryController::requestAbstractKey,
-                                        onFilterChange = libraryController::setFilter,
-                                        onOpenPlan = ::openPlan,
-                                        onCreatePlan = { kind, title ->
-                                            libraryController.createPlan(
-                                                kind,
-                                                title,
-                                                ::openPlan
-                                            )
-                                        },
-                                        onToggleHighlight = libraryController::toggleHighlight,
-                                        onUpdateStatus = libraryController::setStatus,
-                                        onUpdatePriority = libraryController::setPriority,
-                                        onDeletePlan = libraryController::deletePlan,
-                                    )
-
-                                    DiemTab.Tags -> Unit
-                                }
-                            }
-                        }
-
-                        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                        // Detail inspector pane
-                        Box(modifier = Modifier.weight(1.12f).fillMaxHeight()) {
-                            PlanViewerScreen(
-                                state = viewerState,
-                                showBackButton = false,
-                                onBack = ::closePlan,
-                                onEvent = planViewerController::onEvent,
-                                onCreateAndAddTag = planViewerController::createAndAddTag,
-                                onCreateAndSetCategory = planViewerController::createAndSetCategory,
+                        // Compact phone layout
+                        if (state.selectedItem != null) {
+                            ItemEditorPane(
+                                item = state.selectedItem,
+                                state = state,
+                                showBackButton = true,
+                                onBack = { controller.selectItem(null) },
+                                onSave = controller::saveItem,
+                                onDelete = controller::deleteItem,
+                                onAddDependency = { dep, pre -> controller.addDependency(dep, pre) },
+                                onRemoveDependency = controller::removeDependency,
+                                onToggleReleaseOnCancel = controller::toggleDependencyReleaseOnCancel,
+                                onToggleInheritDeadline = controller::toggleDependencyInheritDeadline,
+                                onAddLinkAttachment = { id, name, url -> controller.addLinkAttachment(id, name, url) },
+                                onDeleteAttachment = controller::deleteAttachment,
+                                onOpenWindowRuleBuilder = { windowRuleTarget = it },
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
                             )
-                        }
-                    }
-                }
-            } else {
-                // Compact mobile layout
-                if (selectedPlanKey != null) {
-                    PlanViewerScreen(
-                        state = viewerState,
-                        showBackButton = true,
-                        onBack = ::closePlan,
-                        onEvent = planViewerController::onEvent,
-                        onCreateAndAddTag = planViewerController::createAndAddTag,
-                        onCreateAndSetCategory = planViewerController::createAndSetCategory,
-                    )
-                } else {
-                    Scaffold(
-                        containerColor = MaterialTheme.colorScheme.background,
-                        bottomBar = {
+                        } else {
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                MainCanvas(
+                                    state = state,
+                                    controller = controller,
+                                    onOpenFilterDialog = { filterDialogTarget = it },
+                                    onOpenPresetEditor = { editingPreset = true to it },
+                                    onNewCustomField = { showCustomFieldDialog = true },
+                                    onNewWorkspace = { showWorkspaceDialog = true },
+                                )
+                            }
                             NavigationBar(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                                 windowInsets = WindowInsets.navigationBars,
                             ) {
-                                DiemTab.entries.forEach { tab ->
-                                    val selected = activeTab == tab
-                                    NavigationBarItem(
-                                        selected = selected,
-                                        onClick = { activeTab = tab },
-                                        icon = {
-                                            Icon(
-                                                imageVector = tab.iconFor(
-                                                    selected
-                                                ),
-                                                contentDescription = tab.label,
-                                            )
-                                        },
-                                        label = { Text(tab.label) },
-                                    )
-                                }
-                            }
-                        },
-                    ) { innerPadding ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(innerPadding),
-                        ) {
-                            Crossfade(targetState = activeTab) { tab ->
-                                when (tab) {
-                                    DiemTab.TaskPool -> TaskPoolScreen(
-                                        state = taskPoolState,
-                                        selectedPlanKey = null,
-                                        showCompactHeaderControls = true,
-                                        isDarkTheme = darkTheme,
-                                        onToggleTheme = {
-                                            darkTheme = !darkTheme
-                                        },
-                                        requestAbstractKey = taskPoolController::requestAbstractKey,
-                                        onOpenPlan = ::openPlan,
-                                        onCreateTask = { title ->
-                                            taskPoolController.createTask(
-                                                title,
-                                                ::openPlan
-                                            )
-                                        },
-                                        onFilterChange = taskPoolController::setFilter,
-                                        onSortChange = taskPoolController::setSort,
-                                        onEvent = taskPoolController::onEvent,
-                                    )
-
-                                    DiemTab.Library -> LibraryScreen(
-                                        state = libraryState,
-                                        selectedPlanKey = null,
-                                        showCompactHeaderControls = true,
-                                        isDarkTheme = darkTheme,
-                                        onToggleTheme = {
-                                            darkTheme = !darkTheme
-                                        },
-                                        requestAbstractKey = libraryController::requestAbstractKey,
-                                        onFilterChange = libraryController::setFilter,
-                                        onOpenPlan = ::openPlan,
-                                        onCreatePlan = { kind, title ->
-                                            libraryController.createPlan(
-                                                kind,
-                                                title,
-                                                ::openPlan
-                                            )
-                                        },
-                                        onToggleHighlight = libraryController::toggleHighlight,
-                                        onUpdateStatus = libraryController::setStatus,
-                                        onUpdatePriority = libraryController::setPriority,
-                                        onDeletePlan = libraryController::deletePlan,
-                                    )
-
-                                    DiemTab.Tags -> TagsScreen(
-                                        state = tagsState,
-                                        showCompactHeaderControls = true,
-                                        isDarkTheme = darkTheme,
-                                        onToggleTheme = {
-                                            darkTheme = !darkTheme
-                                        },
-                                        onCreateTag = tagsController::createTag,
-                                        onCreateCategory = tagsController::createCategory,
-                                        onRenameTag = tagsController::renameTag,
-                                        onDeleteTag = tagsController::deleteTag,
-                                    )
-                                }
+                                val firstWsId = state.workspaces.firstOrNull()?.id
+                                NavigationBarItem(
+                                    selected = state.navTarget == DiemNavTarget.GlobalFeed,
+                                    onClick = { controller.navigate(DiemNavTarget.GlobalFeed) },
+                                    icon = { Icon(Icons.Rounded.DynamicFeed, contentDescription = "Feed") },
+                                    label = { Text("Feed") },
+                                )
+                                NavigationBarItem(
+                                    selected = state.navTarget == DiemNavTarget.GlobalCalendar,
+                                    onClick = { controller.navigate(DiemNavTarget.GlobalCalendar) },
+                                    icon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = "Calendar") },
+                                    label = { Text("Calendar") },
+                                )
+                                NavigationBarItem(
+                                    selected = state.navTarget is DiemNavTarget.WorkspaceView,
+                                    onClick = {
+                                        if (firstWsId != null) controller.navigate(DiemNavTarget.WorkspaceView(firstWsId))
+                                    },
+                                    icon = { Icon(Icons.Rounded.TableRows, contentDescription = "Table") },
+                                    label = { Text("Table") },
+                                )
+                                NavigationBarItem(
+                                    selected = state.navTarget == DiemNavTarget.Settings,
+                                    onClick = { controller.navigate(DiemNavTarget.Settings) },
+                                    icon = { Icon(Icons.Rounded.Settings, contentDescription = "Settings") },
+                                    label = { Text("Settings") },
+                                )
                             }
                         }
                     }
                 }
             }
         }
+
+        // Modal Dialogs
+        state.recurrenceScopePrompt?.let { prompt ->
+            RecurrenceScopeDialog(prompt = prompt, onDismiss = controller::dismissRecurrencePrompt)
+        }
+        if (state.showRescheduleDialog) {
+            ReschedulePromptDialog(onDecision = controller::resolveReschedulePrompt)
+        }
+        state.pendingInheritance?.let { suggestion ->
+            val preTitle = state.items.firstOrNull { it.id == suggestion.predecessorTaskId }?.title ?: suggestion.predecessorTaskId
+            val depTitle = state.items.firstOrNull { it.id == suggestion.dependentTaskId }?.title ?: suggestion.dependentTaskId
+            DeadlineInheritanceDialog(
+                suggestion = suggestion,
+                predecessorTitle = preTitle,
+                dependentTitle = depTitle,
+                onDecision = controller::resolveDeadlineInheritance,
+            )
+        }
+        if (showWorkspaceDialog) {
+            WorkspaceCreatorDialog(
+                onCreate = { name, color ->
+                    controller.createWorkspace(name, color)
+                    showWorkspaceDialog = false
+                },
+                onDismiss = { showWorkspaceDialog = false },
+            )
+        }
+        if (showCustomFieldDialog) {
+            val defaultWs = state.activeWorkspaceId ?: state.workspaces.firstOrNull()?.id ?: "ws_personal"
+            CustomFieldCreatorDialog(
+                workspaces = state.workspaces,
+                defaultWorkspaceId = defaultWs,
+                onCreate = { wsId, name, type, applies ->
+                    controller.createCustomField(wsId, name, type, applies)
+                    showCustomFieldDialog = false
+                },
+                onDismiss = { showCustomFieldDialog = false },
+            )
+        }
+        editingPreset?.let { (_, existing) ->
+            PresetEditorDialog(
+                initial = existing,
+                windows = state.items.filterIsInstance<Window>(),
+                onSave = { preset ->
+                    controller.upsertPreset(preset)
+                    editingPreset = null
+                },
+                onDismiss = { editingPreset = null },
+            )
+        }
+        filterDialogTarget?.let { view ->
+            FilterBuilderDialog(
+                title = "Filter view: ${view.name}",
+                initialFilter = view.filter,
+                workspaces = state.workspaces,
+                onApply = { filter ->
+                    controller.updateView(view.copy(filter = filter))
+                    filterDialogTarget = null
+                },
+                onDismiss = { filterDialogTarget = null },
+            )
+        }
+        windowRuleTarget?.let { window ->
+            FilterBuilderDialog(
+                title = "Window rule: ${window.title}",
+                initialFilter = window.rule,
+                workspaces = state.workspaces,
+                onApply = { filter ->
+                    controller.saveItem(window.copy(rule = filter))
+                    windowRuleTarget = null
+                },
+                onDismiss = { windowRuleTarget = null },
+            )
+        }
     }
 }
 
-private fun DiemTab.iconFor(selected: Boolean) = when (this) {
-    DiemTab.TaskPool -> if (selected) Icons.AutoMirrored.Rounded.ListAlt else Icons.AutoMirrored.Outlined.ListAlt
-    DiemTab.Library -> if (selected) Icons.Rounded.Workspaces else Icons.Outlined.Workspaces
-    DiemTab.Tags -> if (selected) Icons.Rounded.Tag else Icons.Outlined.Tag
+@Composable
+private fun WorkspaceRail(
+    state: io.diem.app.state.DiemUiState,
+    isDark: Boolean,
+    onToggleTheme: () -> Unit,
+    onNavigate: (DiemNavTarget) -> Unit,
+    onNewWorkspace: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .verticalScroll(rememberScrollState())
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            DiemBrandMark(size = 34.dp)
+            Text("Diem", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            IconButton(onClick = onToggleTheme) {
+                Icon(
+                    imageVector = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                    contentDescription = "Toggle theme",
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+
+        // Global Calendar & Feed above workspaces list
+        RailItem(
+            label = "Global Calendar",
+            icon = Icons.Rounded.CalendarMonth,
+            selected = state.navTarget == DiemNavTarget.GlobalCalendar,
+            onClick = { onNavigate(DiemNavTarget.GlobalCalendar) },
+        )
+        RailItem(
+            label = "Global Feed",
+            icon = Icons.Rounded.DynamicFeed,
+            selected = state.navTarget == DiemNavTarget.GlobalFeed,
+            onClick = { onNavigate(DiemNavTarget.GlobalFeed) },
+        )
+
+        HorizontalDivider(
+            modifier = Modifier.padding(vertical = 8.dp),
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
+
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = "WORKSPACES",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
+            )
+            IconButton(onClick = onNewWorkspace) {
+                Icon(Icons.Rounded.Add, contentDescription = "New workspace", modifier = Modifier.size(18.dp))
+            }
+        }
+
+        state.workspaces.forEach { ws ->
+            val selected = (state.navTarget as? DiemNavTarget.WorkspaceView)?.workspaceId == ws.id
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f) else Color.Transparent,
+                onClick = { onNavigate(DiemNavTarget.WorkspaceView(ws.id)) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(Color(ws.colorHex)))
+                    Text(
+                        text = ws.name,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.weight(1f))
+        HorizontalDivider(
+            modifier = Modifier.padding(vertical = 8.dp),
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
+        RailItem(
+            label = "Tags",
+            icon = Icons.Rounded.Tag,
+            selected = state.navTarget == DiemNavTarget.Tags,
+            onClick = { onNavigate(DiemNavTarget.Tags) },
+        )
+        RailItem(
+            label = "Settings",
+            icon = Icons.Rounded.Settings,
+            selected = state.navTarget == DiemNavTarget.Settings,
+            onClick = { onNavigate(DiemNavTarget.Settings) },
+        )
+    }
+}
+
+@Composable
+private fun RailItem(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f) else Color.Transparent,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                icon,
+                contentDescription = label,
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MainCanvas(
+    state: io.diem.app.state.DiemUiState,
+    controller: DiemStateController,
+    onOpenFilterDialog: (SavedView) -> Unit,
+    onOpenPresetEditor: (SchedulerPreset?) -> Unit,
+    onNewCustomField: () -> Unit,
+    onNewWorkspace: () -> Unit,
+) {
+    when (val nav = state.navTarget) {
+        DiemNavTarget.GlobalCalendar -> CalendarScreen(
+            state = state,
+            workspaceFilter = null,
+            onShiftDays = controller::shiftCalendar,
+            onSelectDate = controller::setCalendarDate,
+            onSetWeekMode = controller::setCalendarWeekMode,
+            onTogglePreset = controller::togglePreset,
+            onNewPreset = { onOpenPresetEditor(null) },
+            onRequestSchedule = controller::requestSchedulePreview,
+            onAcceptPreview = controller::acceptSchedulePreview,
+            onDiscardPreview = controller::discardSchedulePreview,
+            onUndoSchedule = controller::undoLastSchedule,
+            onSelectItem = controller::selectItem,
+            onToggleBlockPinned = controller::toggleBlockPinned,
+        )
+
+        DiemNavTarget.GlobalFeed -> FeedScreen(
+            state = state,
+            workspaceFilter = null,
+            onDone = { controller.updateTaskStatus(it, Status.Complete) },
+            onStartNow = controller::startTaskNow,
+            onSnooze = controller::snoozeItem,
+            onSelectItem = controller::selectItem,
+            onRequestSchedule = controller::requestSchedulePreview,
+        )
+
+        is DiemNavTarget.WorkspaceView -> {
+            val wsViews = state.viewsForWorkspace(nav.workspaceId)
+            val activeView = state.currentView() ?: wsViews.firstOrNull()
+            Column(modifier = Modifier.fillMaxSize()) {
+                if (wsViews.isNotEmpty() && activeView != null) {
+                    val selectedIndex = wsViews.indexOfFirst { it.id == activeView.id }.coerceAtLeast(0)
+                    PrimaryTabRow(selectedTabIndex = selectedIndex) {
+                        wsViews.forEach { v ->
+                            Tab(
+                                selected = v.id == activeView.id,
+                                onClick = { controller.navigate(DiemNavTarget.WorkspaceView(nav.workspaceId, v.id)) },
+                                text = { Text(v.name) },
+                            )
+                        }
+                    }
+                    when (activeView.kind) {
+                        ViewKind.TABLE -> TableScreen(
+                            state = state,
+                            view = activeView,
+                            onUpdateView = controller::updateView,
+                            onSearchChange = controller::setSearchQuery,
+                            onToggleExpand = controller::toggleTaskExpanded,
+                            onSelectItem = controller::selectItem,
+                            onCreateItem = { type, title ->
+                                when (type) {
+                                    ItemType.TASK -> controller.createTask(nav.workspaceId, title)
+                                    ItemType.EVENT -> controller.createEvent(nav.workspaceId, title)
+                                    ItemType.WINDOW -> controller.createWindow(nav.workspaceId, title)
+                                }
+                            },
+                            onOpenFilterDialog = { onOpenFilterDialog(activeView) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        ViewKind.CALENDAR -> CalendarScreen(
+                            state = state,
+                            workspaceFilter = nav.workspaceId,
+                            onShiftDays = controller::shiftCalendar,
+                            onSelectDate = controller::setCalendarDate,
+                            onSetWeekMode = controller::setCalendarWeekMode,
+                            onTogglePreset = controller::togglePreset,
+                            onNewPreset = { onOpenPresetEditor(null) },
+                            onRequestSchedule = controller::requestSchedulePreview,
+                            onAcceptPreview = controller::acceptSchedulePreview,
+                            onDiscardPreview = controller::discardSchedulePreview,
+                            onUndoSchedule = controller::undoLastSchedule,
+                            onSelectItem = controller::selectItem,
+                            onToggleBlockPinned = controller::toggleBlockPinned,
+                            modifier = Modifier.weight(1f),
+                        )
+                        ViewKind.FEED -> FeedScreen(
+                            state = state,
+                            workspaceFilter = nav.workspaceId,
+                            onDone = { controller.updateTaskStatus(it, Status.Complete) },
+                            onStartNow = controller::startTaskNow,
+                            onSnooze = controller::snoozeItem,
+                            onSelectItem = controller::selectItem,
+                            onRequestSchedule = controller::requestSchedulePreview,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+
+        DiemNavTarget.Tags -> TagsManageScreen(
+            state = state,
+            onCreateTag = controller::createTag,
+            onDeleteTag = controller::deleteTag,
+        )
+
+        DiemNavTarget.Settings -> SettingsScreen(
+            state = state,
+            onUpdateSettings = controller::updateSettings,
+            onTogglePreset = controller::togglePreset,
+            onEditPreset = onOpenPresetEditor,
+            onDeletePreset = controller::deletePreset,
+            onNewCustomField = onNewCustomField,
+            onDeleteCustomField = controller::deleteCustomField,
+            onNewWorkspace = onNewWorkspace,
+            onDeleteWorkspace = controller::deleteWorkspace,
+        )
+    }
 }

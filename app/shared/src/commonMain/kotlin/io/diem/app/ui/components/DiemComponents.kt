@@ -20,12 +20,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.TaskAlt
-import androidx.compose.material.icons.rounded.Workspaces
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,8 +45,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import core.diem.lib.entities.Priority
 import core.diem.lib.entities.Status
-import core.diem.lib.entities.plan.Plan
 import core.diem.lib.entities.tag.Tag
+import core.diem.lib.model.ItemType
 import io.diem.app.resources.Res
 import io.diem.app.resources.diem_brand_mark
 import io.diem.app.theme.LocalDiemTokens
@@ -77,7 +76,7 @@ fun PriorityIndicatorCircle(
     priority: Priority,
     modifier: Modifier = Modifier,
     isComplete: Boolean = false,
-    indicatorSize: Dp = 22.dp,
+    indicatorSize: Dp = 20.dp,
 ) {
     val fill = priority.accentColor.fadeIfComplete(isComplete)
     val dotColor = Color(0xFF141518).copy(alpha = 0.85f)
@@ -103,9 +102,6 @@ fun PriorityIndicatorCircle(
     }
 }
 
-/**
- * Diem's signature right-side vertical priority stripe & alphabetical rank rail.
- */
 @Composable
 fun PriorityIndicatorRail(
     priority: Priority,
@@ -118,8 +114,7 @@ fun PriorityIndicatorRail(
     val stripeCount = when (priority) {
         Priority.Critical -> 1
         Priority.Major -> 2
-        Priority.Important -> 1
-        Priority.Minor -> 1
+        Priority.Important, Priority.Minor -> 1
         else -> 0
     }
     val mono = LocalDiemTokens.current.monoFont
@@ -146,14 +141,12 @@ fun PriorityIndicatorRail(
                 )
             }
         }
-
         Spacer(Modifier.height(6.dp))
-
         Text(
             text = priority.rank,
             fontFamily = mono,
             fontWeight = FontWeight.Bold,
-            fontSize = 16.sp,
+            fontSize = 15.sp,
             color = Color(0xFF111216),
         )
     }
@@ -170,10 +163,7 @@ fun StatusPill(
     val ink = accent.readableInk()
 
     Surface(
-        modifier = modifier
-            .let {
-                if (onClick != null) it.minimumInteractiveComponentSize() else it
-            },
+        modifier = modifier.let { if (onClick != null) it.minimumInteractiveComponentSize() else it },
         shape = CircleShape,
         color = bg,
         border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
@@ -214,7 +204,9 @@ fun DiemTagChip(
     onClick: (() -> Unit)? = null,
 ) {
     Surface(
-        modifier = modifier.let { if (onClick != null || trailingAction != null) it.minimumInteractiveComponentSize() else it },
+        modifier = modifier.let {
+            if (onClick != null || trailingAction != null) it.minimumInteractiveComponentSize() else it
+        },
         shape = CircleShape,
         color = containerColor,
         border = BorderStroke(1.dp, borderColor),
@@ -263,12 +255,16 @@ data class TagChipAction(
 )
 
 @Composable
-fun PlanKindBadge(
-    kind: Plan.Kind,
+fun ItemTypeBadge(
+    type: ItemType,
     modifier: Modifier = Modifier,
 ) {
-    val icon = kind.iconVector
-    val color = MaterialTheme.colorScheme.primary
+    val color = when (type) {
+        ItemType.TASK -> MaterialTheme.colorScheme.primary
+        ItemType.EVENT -> MaterialTheme.colorScheme.secondary
+        ItemType.WINDOW -> MaterialTheme.colorScheme.tertiary
+    }
+    val ink = color.readableInk()
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(6.dp),
@@ -279,23 +275,22 @@ fun PlanKindBadge(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            Icon(icon, contentDescription = kind.name, tint = color, modifier = Modifier.size(12.dp))
+            Icon(type.iconVector, contentDescription = type.name, tint = ink, modifier = Modifier.size(12.dp))
             Text(
-                text = kind.name.uppercase(),
+                text = type.name,
                 style = MaterialTheme.typography.labelSmall,
-                color = color,
+                color = ink,
                 fontSize = 10.sp,
             )
         }
     }
 }
 
-val Plan.Kind.iconVector: ImageVector
+val ItemType.iconVector: ImageVector
     get() = when (this) {
-        Plan.Kind.Project -> Icons.Rounded.Workspaces
-        Plan.Kind.Phase -> Icons.Rounded.Layers
-        Plan.Kind.Group -> Icons.Rounded.Folder
-        Plan.Kind.Task, Plan.Kind.Generic -> Icons.Rounded.TaskAlt
+        ItemType.TASK -> Icons.Rounded.TaskAlt
+        ItemType.EVENT -> Icons.Rounded.Event
+        ItemType.WINDOW -> Icons.Rounded.Schedule
     }
 
 fun Tag.displayLabel(): String = simpleName.replaceFirstChar { it.titlecase() }
