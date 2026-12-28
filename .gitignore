@@ -20,3 +20,4 @@ captures
 .realm.lock
 diem-data/tag-repository_realm-impl-test.realm.lock
 diem-data/diem.lock
+/kotlin-js-store/wasm/yarn.lock

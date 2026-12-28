@@ -37,7 +37,7 @@ kotlin {
         commonMain.dependencies {
             api(project(":core"))
             implementation(libs.kotlinx.coroutines.core)
-            api(libs.kotlinx.serialization.json)
+            implementation(libs.kotlinx.serialization.json)
             implementation(project.dependencies.platform(libs.koin.bom))
             implementation(libs.koin.core)
         }

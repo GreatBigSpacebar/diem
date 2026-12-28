@@ -60,7 +60,8 @@ import io.diem.app.ui.screens.LibraryScreen
 import io.diem.app.ui.screens.PlanViewerScreen
 import io.diem.app.ui.screens.TagsScreen
 import io.diem.app.ui.screens.TaskPoolScreen
-import org.koin.core.context.GlobalContext
+import org.koin.mp.KoinPlatform.getKoin
+
 
 @Composable
 fun DiemApp() {
@@ -68,12 +69,21 @@ fun DiemApp() {
     var darkTheme by remember { mutableStateOf(systemDark) }
 
     val scope = rememberCoroutineScope()
-    val koin = remember { GlobalContext.get() }
-    val taskPoolController = remember { TaskPoolController(koin.get<TaskPoolUseCases>(), scope) }
-    val libraryController = remember { LibraryController(koin.get<LibraryUseCases>(), scope) }
-    val tagsController = remember { TagsController(koin.get<TagManager>(), scope) }
+    val koin = remember {
+        getKoin()
+    }
+    val taskPoolController =
+        remember { TaskPoolController(koin.get<TaskPoolUseCases>(), scope) }
+    val libraryController =
+        remember { LibraryController(koin.get<LibraryUseCases>(), scope) }
+    val tagsController =
+        remember { TagsController(koin.get<TagManager>(), scope) }
     val planViewerController = remember {
-        PlanViewerController(koin.get<PlanViewerUseCases>(), koin.get<TagManager>(), scope)
+        PlanViewerController(
+            koin.get<PlanViewerUseCases>(),
+            koin.get<TagManager>(),
+            scope
+        )
     }
 
     var activeTab by remember { mutableStateOf(DiemTab.TaskPool) }
@@ -110,7 +120,10 @@ fun DiemApp() {
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         header = {
                             Column(
-                                modifier = Modifier.padding(top = 12.dp, bottom = 12.dp),
+                                modifier = Modifier.padding(
+                                    top = 12.dp,
+                                    bottom = 12.dp
+                                ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 DiemBrandMark(size = 40.dp)
@@ -170,29 +183,46 @@ fun DiemApp() {
                                         selectedPlanKey = selectedPlanKey,
                                         showCompactHeaderControls = false,
                                         isDarkTheme = darkTheme,
-                                        onToggleTheme = { darkTheme = !darkTheme },
+                                        onToggleTheme = {
+                                            darkTheme = !darkTheme
+                                        },
                                         requestAbstractKey = taskPoolController::requestAbstractKey,
                                         onOpenPlan = ::openPlan,
-                                        onCreateTask = { title -> taskPoolController.createTask(title, ::openPlan) },
+                                        onCreateTask = { title ->
+                                            taskPoolController.createTask(
+                                                title,
+                                                ::openPlan
+                                            )
+                                        },
                                         onFilterChange = taskPoolController::setFilter,
                                         onSortChange = taskPoolController::setSort,
                                         onEvent = taskPoolController::onEvent,
                                     )
+
                                     DiemTab.Library -> LibraryScreen(
                                         state = libraryState,
                                         selectedPlanKey = selectedPlanKey,
                                         showCompactHeaderControls = false,
                                         isDarkTheme = darkTheme,
-                                        onToggleTheme = { darkTheme = !darkTheme },
+                                        onToggleTheme = {
+                                            darkTheme = !darkTheme
+                                        },
                                         requestAbstractKey = libraryController::requestAbstractKey,
                                         onFilterChange = libraryController::setFilter,
                                         onOpenPlan = ::openPlan,
-                                        onCreatePlan = { kind, title -> libraryController.createPlan(kind, title, ::openPlan) },
+                                        onCreatePlan = { kind, title ->
+                                            libraryController.createPlan(
+                                                kind,
+                                                title,
+                                                ::openPlan
+                                            )
+                                        },
                                         onToggleHighlight = libraryController::toggleHighlight,
                                         onUpdateStatus = libraryController::setStatus,
                                         onUpdatePriority = libraryController::setPriority,
                                         onDeletePlan = libraryController::deletePlan,
                                     )
+
                                     DiemTab.Tags -> Unit
                                 }
                             }
@@ -239,7 +269,9 @@ fun DiemApp() {
                                         onClick = { activeTab = tab },
                                         icon = {
                                             Icon(
-                                                imageVector = tab.iconFor(selected),
+                                                imageVector = tab.iconFor(
+                                                    selected
+                                                ),
                                                 contentDescription = tab.label,
                                             )
                                         },
@@ -261,34 +293,53 @@ fun DiemApp() {
                                         selectedPlanKey = null,
                                         showCompactHeaderControls = true,
                                         isDarkTheme = darkTheme,
-                                        onToggleTheme = { darkTheme = !darkTheme },
+                                        onToggleTheme = {
+                                            darkTheme = !darkTheme
+                                        },
                                         requestAbstractKey = taskPoolController::requestAbstractKey,
                                         onOpenPlan = ::openPlan,
-                                        onCreateTask = { title -> taskPoolController.createTask(title, ::openPlan) },
+                                        onCreateTask = { title ->
+                                            taskPoolController.createTask(
+                                                title,
+                                                ::openPlan
+                                            )
+                                        },
                                         onFilterChange = taskPoolController::setFilter,
                                         onSortChange = taskPoolController::setSort,
                                         onEvent = taskPoolController::onEvent,
                                     )
+
                                     DiemTab.Library -> LibraryScreen(
                                         state = libraryState,
                                         selectedPlanKey = null,
                                         showCompactHeaderControls = true,
                                         isDarkTheme = darkTheme,
-                                        onToggleTheme = { darkTheme = !darkTheme },
+                                        onToggleTheme = {
+                                            darkTheme = !darkTheme
+                                        },
                                         requestAbstractKey = libraryController::requestAbstractKey,
                                         onFilterChange = libraryController::setFilter,
                                         onOpenPlan = ::openPlan,
-                                        onCreatePlan = { kind, title -> libraryController.createPlan(kind, title, ::openPlan) },
+                                        onCreatePlan = { kind, title ->
+                                            libraryController.createPlan(
+                                                kind,
+                                                title,
+                                                ::openPlan
+                                            )
+                                        },
                                         onToggleHighlight = libraryController::toggleHighlight,
                                         onUpdateStatus = libraryController::setStatus,
                                         onUpdatePriority = libraryController::setPriority,
                                         onDeletePlan = libraryController::deletePlan,
                                     )
+
                                     DiemTab.Tags -> TagsScreen(
                                         state = tagsState,
                                         showCompactHeaderControls = true,
                                         isDarkTheme = darkTheme,
-                                        onToggleTheme = { darkTheme = !darkTheme },
+                                        onToggleTheme = {
+                                            darkTheme = !darkTheme
+                                        },
                                         onCreateTag = tagsController::createTag,
                                         onCreateCategory = tagsController::createCategory,
                                         onRenameTag = tagsController::renameTag,
