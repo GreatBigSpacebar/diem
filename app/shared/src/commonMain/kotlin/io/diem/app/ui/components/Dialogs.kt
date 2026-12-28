@@ -31,6 +31,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -603,6 +604,7 @@ fun CustomFieldCreatorDialog(
         decimals: Int,
         maxRating: Int,
         options: List<FieldOption>,
+        required: Boolean,
     ) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -618,6 +620,7 @@ fun CustomFieldCreatorDialog(
     var options by remember(initial?.id) { mutableStateOf(initial?.options ?: emptyList()) }
     var newOptionLabel by remember(initial?.id) { mutableStateOf("") }
     var optionCounter by remember(initial?.id) { mutableStateOf((initial?.options?.size ?: 0) + 1) }
+    var required by remember(initial?.id) { mutableStateOf(initial?.required ?: false) }
 
     val isEditing = initial != null
     val needsOptions = type == FieldType.DROPDOWN || type == FieldType.LABELS
@@ -775,6 +778,21 @@ fun CustomFieldCreatorDialog(
                         )
                     }
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Required field", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = "Optional by default; enforce only when enabled",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = required, onCheckedChange = { required = it })
+                }
                 Spacer(Modifier.height(2.dp))
             }
         },
@@ -783,7 +801,7 @@ fun CustomFieldCreatorDialog(
                 onClick = {
                     val decimals = decimalsText.toIntOrNull() ?: if (type == FieldType.MONEY) 2 else 0
                     val maxRating = (maxRatingText.toIntOrNull() ?: 5).coerceIn(1, 10)
-                    onCreate(wsId, name, type, appliesTo, currency, decimals, maxRating, options)
+                    onCreate(wsId, name, type, appliesTo, currency, decimals, maxRating, options, required)
                 },
                 enabled = name.isNotBlank() && (!needsOptions || options.isNotEmpty()),
             ) {

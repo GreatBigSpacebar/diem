@@ -15,11 +15,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -69,6 +71,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import core.diem.lib.entities.Status
 import core.diem.lib.model.CustomFieldDefinition
 import core.diem.lib.model.ItemType
@@ -206,33 +210,49 @@ fun DiemApp() {
                                     onRenameSavedView = { renamingView = it },
                                 )
                             }
+                        }
 
-                            // Side inspector pane when an item is selected
-                            if (state.selectedItem != null) {
-                                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                ItemEditorPane(
-                                    item = state.selectedItem,
-                                    state = state,
-                                    showBackButton = true,
-                                    onBack = { controller.selectItem(null) },
-                                    onSave = controller::saveItem,
-                                    onDelete = controller::deleteItem,
-                                    onAddDependency = { dep, pre -> controller.addDependency(dep, pre) },
-                                    onRemoveDependency = controller::removeDependency,
-                                    onToggleReleaseOnCancel = controller::toggleDependencyReleaseOnCancel,
-                                    onToggleInheritDeadline = controller::toggleDependencyInheritDeadline,
-                                    onAddLinkAttachment = { id, name, url, fieldId ->
-                                        controller.addLinkAttachment(id, name, url, fieldId)
-                                    },
-                                    onAddStoredFileAttachment = { id, name, bytes, mime, fieldId ->
-                                        controller.addStoredFileAttachment(id, name, bytes, mime, fieldId)
-                                    },
-                                    onOpenStoredAttachment = controller::openStoredAttachment,
-                                    onDeleteAttachment = controller::deleteAttachment,
-                                    onAttachmentError = controller::showToast,
-                                    onOpenWindowRuleBuilder = { windowRuleTarget = it },
-                                    modifier = Modifier.width(380.dp).fillMaxHeight(),
-                                )
+                        // Google Calendar Web–inspired centered progressive modal on wide screens
+                        if (state.selectedItem != null) {
+                            Dialog(
+                                onDismissRequest = { controller.selectItem(null) },
+                                properties = DialogProperties(usePlatformDefaultWidth = false),
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(24.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                    tonalElevation = 6.dp,
+                                    shadowElevation = 12.dp,
+                                    modifier = Modifier
+                                        .padding(24.dp)
+                                        .widthIn(min = 420.dp, max = 560.dp)
+                                        .heightIn(max = 760.dp)
+                                        .fillMaxWidth(),
+                                ) {
+                                    ItemEditorPane(
+                                        item = state.selectedItem,
+                                        state = state,
+                                        showBackButton = true,
+                                        onBack = { controller.selectItem(null) },
+                                        onSave = controller::saveItem,
+                                        onDelete = controller::deleteItem,
+                                        onAddDependency = { dep, pre -> controller.addDependency(dep, pre) },
+                                        onRemoveDependency = controller::removeDependency,
+                                        onToggleReleaseOnCancel = controller::toggleDependencyReleaseOnCancel,
+                                        onToggleInheritDeadline = controller::toggleDependencyInheritDeadline,
+                                        onAddLinkAttachment = { id, name, url, fieldId ->
+                                            controller.addLinkAttachment(id, name, url, fieldId)
+                                        },
+                                        onAddStoredFileAttachment = { id, name, bytes, mime, fieldId ->
+                                            controller.addStoredFileAttachment(id, name, bytes, mime, fieldId)
+                                        },
+                                        onOpenStoredAttachment = controller::openStoredAttachment,
+                                        onDeleteAttachment = controller::deleteAttachment,
+                                        onAttachmentError = controller::showToast,
+                                        onOpenWindowRuleBuilder = { windowRuleTarget = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
                             }
                         }
                     } else {
@@ -356,8 +376,8 @@ fun DiemApp() {
             CustomFieldCreatorDialog(
                 workspaces = state.workspaces,
                 defaultWorkspaceId = defaultWs,
-                onCreate = { wsId, name, type, applies, currency, decimals, maxRating, options ->
-                    controller.createCustomField(wsId, name, type, applies, currency, decimals, maxRating, options)
+                onCreate = { wsId, name, type, applies, currency, decimals, maxRating, options, required ->
+                    controller.createCustomField(wsId, name, type, applies, currency, decimals, maxRating, options, required)
                     showCustomFieldDialog = false
                 },
                 onDismiss = { showCustomFieldDialog = false },
@@ -368,7 +388,7 @@ fun DiemApp() {
                 workspaces = state.workspaces,
                 defaultWorkspaceId = existingField.workspaceId,
                 initial = existingField,
-                onCreate = { _, name, _, applies, currency, decimals, maxRating, options ->
+                onCreate = { _, name, _, applies, currency, decimals, maxRating, options, required ->
                     controller.updateCustomField(
                         existingField.copy(
                             name = name,
@@ -377,6 +397,7 @@ fun DiemApp() {
                             decimals = decimals,
                             maxRating = maxRating,
                             options = options,
+                            required = required,
                         ),
                     )
                     editingCustomField = null

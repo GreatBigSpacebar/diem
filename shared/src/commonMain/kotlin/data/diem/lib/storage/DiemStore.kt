@@ -64,7 +64,10 @@ data class DiemState(
  * - Exact moments stored as ISO-8601 Instants; recurring times store local time + timezone.
  * - A failed read backs up the corrupt table and surfaces an error rather than silently overwriting data.
  */
-class DiemStore(private val store: DiemKeyValueStore) {
+class DiemStore(
+    private val store: DiemKeyValueStore,
+    private val seedSampleData: Boolean = false,
+) {
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -92,13 +95,13 @@ class DiemStore(private val store: DiemKeyValueStore) {
     }
 
     private fun loadAll(): DiemState {
-        val (meta, _) = readTableSafe("meta", MetaRecord())
+        val (meta, hasMeta) = readTableSafe("meta", MetaRecord())
         val (workspaces, hasWs) = readTableSafe<List<Workspace>>("workspaces", emptyList())
-        val (items, _) = readTableSafe<List<Item>>("items", emptyList())
-        val (blocks, _) = readTableSafe<List<Block>>("blocks", emptyList())
+        val (items, hasItems) = readTableSafe<List<Item>>("items", emptyList())
+        val (blocks, hasBlocks) = readTableSafe<List<Block>>("blocks", emptyList())
         val (tags, hasTags) = readTableSafe<List<TagRecord>>("tags", emptyList())
-        val (fields, _) = readTableSafe<List<CustomFieldDefinition>>("custom_fields", emptyList())
-        val (attachments, _) = readTableSafe<List<Attachment>>("attachments", emptyList())
+        val (fields, hasFields) = readTableSafe<List<CustomFieldDefinition>>("custom_fields", emptyList())
+        val (attachments, hasAttachments) = readTableSafe<List<Attachment>>("attachments", emptyList())
         val (presets, hasPresets) = readTableSafe<List<SchedulerPreset>>("presets", emptyList())
         val (views, hasViews) = readTableSafe<List<SavedView>>("views", emptyList())
         val (exceptions, _) = readTableSafe<List<RecurrenceException>>("recurrence_exceptions", emptyList())
@@ -106,7 +109,10 @@ class DiemStore(private val store: DiemKeyValueStore) {
         val (snoozes, _) = readTableSafe<List<SnoozeRecord>>("snoozes", emptyList())
         val (settings, _) = readTableSafe("settings", AppSettings())
 
-        // Seed only minimal empty-database scaffolding (no legacy import per decision #7)
+        val sampleBundle = if (seedSampleData && !hasItems && _loadError.value?.contains("'items'") != true) {
+            DefaultSampleData.build()
+        } else null
+
         val seededWorkspaces = if (!hasWs && workspaces.isEmpty()) {
             listOf(
                 Workspace(id = "ws_personal", name = "Personal", colorHex = 0xFF0E8FA3, iconName = "home", sortOrder = 0),
@@ -114,10 +120,18 @@ class DiemStore(private val store: DiemKeyValueStore) {
             )
         } else workspaces
 
-        val seededTags = ensureBuiltInTags(tags)
+        val seededMeta = if (sampleBundle != null && !hasMeta) {
+            meta.copy(nextId = maxOf(meta.nextId, sampleBundle.nextId))
+        } else meta
+
+        val seededItems = sampleBundle?.items ?: items
+        val seededBlocks = if (sampleBundle != null && !hasBlocks) sampleBundle.blocks else blocks
+        val seededFields = if (sampleBundle != null && !hasFields) sampleBundle.customFields else fields
+        val seededAttachments = if (sampleBundle != null && !hasAttachments) sampleBundle.attachments else attachments
+        val seededTags = ensureBuiltInTags(if (sampleBundle != null) tags + sampleBundle.tags else tags)
 
         val seededPresets = if (!hasPresets && presets.isEmpty()) {
-            listOf(
+            sampleBundle?.presets ?: listOf(
                 SchedulerPreset(
                     id = "preset_default",
                     name = "Default Schedule",
@@ -136,13 +150,13 @@ class DiemStore(private val store: DiemKeyValueStore) {
         } else views
 
         val initial = DiemState(
-            meta = meta,
+            meta = seededMeta,
             workspaces = seededWorkspaces,
-            items = items,
-            blocks = blocks,
+            items = seededItems,
+            blocks = seededBlocks,
             tags = seededTags,
-            customFields = fields,
-            attachments = attachments,
+            customFields = seededFields,
+            attachments = seededAttachments,
             presets = seededPresets,
             views = seededViews,
             recurrenceExceptions = exceptions,
@@ -156,6 +170,14 @@ class DiemStore(private val store: DiemKeyValueStore) {
         if (!hasTags && _loadError.value?.contains("'tags'") != true) persistTable("tags", seededTags)
         if (!hasPresets && _loadError.value?.contains("'presets'") != true) persistTable("presets", seededPresets)
         if (!hasViews && _loadError.value?.contains("'views'") != true) persistTable("views", seededViews)
+        if (sampleBundle != null) {
+            if (!hasMeta) persistTable("meta", seededMeta)
+            persistTable("items", seededItems)
+            if (!hasBlocks) persistTable("blocks", seededBlocks)
+            if (!hasFields) persistTable("custom_fields", seededFields)
+            if (!hasAttachments) persistTable("attachments", seededAttachments)
+            if (hasTags) persistTable("tags", seededTags)
+        }
         return initial
     }
 

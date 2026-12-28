@@ -59,4 +59,34 @@ class DiemStorePersistenceTest {
         assertEquals(1, loaded.size)
         assertEquals("Persist me", loaded.first().title)
     }
+
+    @Test
+    fun seedSampleDataPopulatesFreshStoreAndRespectsExplicitEmptyItems() {
+        val freshBacking = InMemoryTestStore()
+        val seeded = DiemStore(freshBacking, seedSampleData = true)
+        assertTrue(seeded.state.value.workspaces.size >= 2)
+        assertTrue(seeded.state.value.items.size >= 10)
+        assertTrue(seeded.state.value.blocks.isNotEmpty())
+        assertTrue(seeded.state.value.customFields.isNotEmpty())
+        assertTrue(seeded.state.value.attachments.isNotEmpty())
+        assertTrue(seeded.state.value.presets.isNotEmpty())
+
+        // Explicitly emptied items table must NOT be overwritten with sample data
+        val emptyBacking = InMemoryTestStore()
+        emptyBacking.tables["items"] = "[]"
+        val emptyStore = DiemStore(emptyBacking, seedSampleData = true)
+        assertEquals(0, emptyStore.state.value.items.size)
+    }
+
+    @Test
+    fun seedSampleDataDoesNotOverwriteCorruptItemsTable() {
+        val backing = InMemoryTestStore()
+        backing.tables["items"] = "{broken"
+        val store = DiemStore(backing, seedSampleData = true)
+        assertEquals("{broken", backing.backups["items"])
+        assertEquals("{broken", backing.tables["items"])
+        assertEquals(0, store.state.value.items.size)
+        assertNotNull(store.loadError.value)
+    }
 }
+

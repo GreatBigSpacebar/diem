@@ -33,7 +33,7 @@ fun dataModule(
 ) = module {
     single { store }
     single { fileStore }
-    single { DiemStore(get()) }
+    single { DiemStore(get(), seedSampleData = true) }
     single<TagRepository> { TagRepositoryImpl(get()) }
     single<WorkspaceRepository> { WorkspaceRepositoryImpl(get(), get()) }
     single<ItemRepository> { ItemRepositoryImpl(get(), get()) }

@@ -29,6 +29,7 @@ import core.diem.lib.model.FieldOption
 import core.diem.lib.model.FieldType
 import core.diem.lib.model.FieldValue
 import core.diem.lib.model.FileSaveResult
+import core.diem.lib.model.InputParsing
 import core.diem.lib.model.validateFieldValue
 import core.diem.lib.model.FileStore
 import core.diem.lib.model.Filter
@@ -73,7 +74,9 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atTime
 import kotlinx.datetime.plus
+import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
@@ -469,43 +472,68 @@ class DiemStateController(
     }
 
     fun saveItem(updated: Item, occurrenceDate: LocalDate? = null) {
-        // Validate task rules before saving
-        if (updated is Task) {
+        val defaultTitle = when (updated) {
+            is Task -> "Untitled Task"
+            is Event -> "Untitled Event"
+            is Window -> "Untitled Window"
+        }
+        val normalizedTitle = updated.title.trim().ifEmpty { defaultTitle }
+        var toSave: Item = when (updated) {
+            is Task -> updated.copy(title = normalizedTitle)
+            is Event -> updated.copy(title = normalizedTitle)
+            is Window -> updated.copy(title = normalizedTitle)
+        }
+
+        // Relaxed assistive normalization for tasks: keep structural invariants without blocking saves unnecessarily
+        if (toSave is Task) {
             val tasks = _state.value.items.filterIsInstance<Task>().associateBy { it.id }
             val children = TaskTreeRules.childrenMap(tasks.values)
-            when (val res = TaskTreeRules.validateTaskDeadlines(updated.safeBy, updated.dueBy)) {
+            val tz = _state.value.timeZone
+
+            // Auto-align safeBy if it lands after dueBy instead of refusing to save
+            val safe = toSave.safeBy
+            val due = toSave.dueBy
+            if (safe != null && due != null && safe > due) {
+                toSave = toSave.copy(safeBy = due)
+                toast("Adjusted 'Safe by' to match 'Due by'.")
+            }
+
+            // Still guard graph cycles so the task tree cannot corrupt itself
+            when (val res = TaskTreeRules.validateReparent(toSave.id, toSave.parentId, tasks, children)) {
                 is ValidationResult.Invalid -> {
                     toast(res.reason)
                     return
                 }
                 ValidationResult.Valid -> Unit
             }
-            when (val res = TaskTreeRules.validateReparent(updated.id, updated.parentId, tasks, children)) {
-                is ValidationResult.Invalid -> {
-                    toast(res.reason)
+
+            // Auto-default start date for repeating tasks instead of blocking
+            if (toSave.recurrence != null && toSave.startsAt == null) {
+                val defaultStart = _state.value.calendarDate.atTime(9, 0).toInstant(tz)
+                toSave = toSave.copy(startsAt = defaultStart)
+            }
+        }
+
+        // Only block save for custom fields explicitly marked required by the user
+        val applicableFields = _state.value.customFields.filter {
+            it.workspaceId == toSave.workspaceId && toSave.type in it.appliesTo
+        }
+        for (def in applicableFields) {
+            val value = toSave.fields[def.id]
+            if (def.required && InputParsing.isFieldValueMissing(value)) {
+                toast("${def.name} is required.")
+                return
+            }
+            if (def.required && value != null) {
+                val err = validateFieldValue(def, value)
+                if (err != null) {
+                    toast("${def.name}: $err")
                     return
                 }
-                ValidationResult.Valid -> Unit
-            }
-            if (updated.recurrence != null && updated.startsAt == null) {
-                toast("A repeating task requires a start date.")
-                return
             }
         }
 
-        // Validate custom field values defined for this item's workspace and type
-        val fieldDefs = _state.value.customFields.associateBy { it.id }
-        for ((fieldId, value) in updated.fields) {
-            val def = fieldDefs[fieldId] ?: continue
-            if (def.workspaceId != updated.workspaceId || updated.type !in def.appliesTo) continue
-            val err = validateFieldValue(def, value)
-            if (err != null) {
-                toast("${def.name}: $err")
-                return
-            }
-        }
-
-        val existing = _state.value.items.firstOrNull { it.id == updated.id }
+        val existing = _state.value.items.firstOrNull { it.id == toSave.id }
         val isRecurringEdit = when (existing) {
             is Task -> existing.recurrence != null && occurrenceDate != null
             is Event -> existing.recurrence != null && occurrenceDate != null
@@ -518,14 +546,14 @@ class DiemStateController(
                 recurrenceScopePrompt = RecurrenceScopePrompt(
                     title = "Edit repeating item",
                     isDelete = false,
-                    onConfirm = { scopeChoice -> applyScopedEdit(updated, occurrenceDate, scopeChoice) },
+                    onConfirm = { scopeChoice -> applyScopedEdit(toSave, occurrenceDate, scopeChoice) },
                 ),
             )
             return
         }
 
         scope.launch {
-            itemRepo.upsert(updated)
+            itemRepo.upsert(toSave)
             markScheduleOutOfDate()
         }
     }
@@ -753,6 +781,7 @@ class DiemStateController(
         decimals: Int = 2,
         maxRating: Int = 5,
         options: List<FieldOption> = emptyList(),
+        required: Boolean = false,
     ) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
@@ -773,6 +802,7 @@ class DiemStateController(
                     },
                     maxRating = maxRating.coerceIn(1, 10),
                     options = options,
+                    required = required,
                 ),
             )
             toast("Added custom field '$trimmed'")
@@ -801,13 +831,9 @@ class DiemStateController(
     }
 
     fun addLinkAttachment(itemId: ItemId, name: String, url: String, fieldId: FieldId? = null) {
+        val normalizedUrl = InputParsing.normalizeUrl(url)
+        if (normalizedUrl.isEmpty()) return
         val cleanUrl = url.trim()
-        if (cleanUrl.isEmpty()) return
-        val normalizedUrl = if (cleanUrl.startsWith("http://") || cleanUrl.startsWith("https://")) {
-            cleanUrl
-        } else {
-            "https://$cleanUrl"
-        }
         scope.launch {
             val id = itemRepo.nextId("att")
             attachmentRepo.add(

@@ -41,6 +41,7 @@ data class CustomFieldDefinition(
     val currency: String = "USD",
     val maxRating: Int = 5,
     val options: List<FieldOption> = emptyList(),
+    val required: Boolean = false,
 )
 
 @Serializable
