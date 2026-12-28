@@ -148,6 +148,8 @@ fun PriorityIndicatorRail(
             fontWeight = FontWeight.Bold,
             fontSize = 15.sp,
             color = Color(0xFF111216),
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }
@@ -186,6 +188,7 @@ fun StatusPill(
                 style = MaterialTheme.typography.labelMedium,
                 color = ink,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -229,6 +232,7 @@ fun DiemTagChip(
                 style = MaterialTheme.typography.labelMedium,
                 color = contentColor,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
             )
             if (trailingAction != null) {
@@ -281,6 +285,8 @@ fun ItemTypeBadge(
                 style = MaterialTheme.typography.labelSmall,
                 color = ink,
                 fontSize = 10.sp,
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }

@@ -115,16 +115,21 @@ fun TableScreen(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Box {
                 OutlinedButton(
                     onClick = { showTypeMenu = true },
-                    modifier = Modifier.testTag("table_create_type_button"),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    modifier = Modifier.height(48.dp).testTag("table_create_type_button"),
                 ) {
                     Icon(newType.iconVector, contentDescription = newType.name, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(newType.name.lowercase().replaceFirstChar { it.uppercase() })
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = newType.name.lowercase().replaceFirstChar { it.uppercase() },
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
                 DropdownMenu(expanded = showTypeMenu, onDismissRequest = { showTypeMenu = false }) {
                     ItemType.entries.forEach { t ->
@@ -142,7 +147,14 @@ fun TableScreen(
             OutlinedTextField(
                 value = newTitle,
                 onValueChange = { newTitle = it },
-                placeholder = { Text("New ${newType.name.lowercase()} title...") },
+                placeholder = {
+                    Text(
+                        text = "New ${newType.name.lowercase()}...",
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -158,7 +170,8 @@ fun TableScreen(
                     newTitle = ""
                 },
                 enabled = newTitle.isNotBlank(),
-                modifier = Modifier.height(50.dp).testTag("table_add_item_button"),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                modifier = Modifier.height(48.dp).testTag("table_add_item_button"),
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = "Add item")
             }
@@ -193,7 +206,13 @@ fun TableScreen(
                         val next = if (active) view.includedTypes - t else view.includedTypes + t
                         if (next.isNotEmpty()) onUpdateView(view.copy(includedTypes = next))
                     },
-                    label = { Text(t.name.lowercase().replaceFirstChar { it.uppercase() }) },
+                    label = {
+                        Text(
+                            text = t.name.lowercase().replaceFirstChar { it.uppercase() },
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    },
                     leadingIcon = {
                         Icon(t.iconVector, contentDescription = null, modifier = Modifier.size(16.dp))
                     },
@@ -206,7 +225,7 @@ fun TableScreen(
             ) {
                 Icon(Icons.Rounded.FilterList, contentDescription = "Filter", modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Filter")
+                Text("Filter", maxLines = 1, softWrap = false)
             }
 
             Box {
@@ -214,7 +233,11 @@ fun TableScreen(
                     onClick = { showGroupMenu = true },
                     modifier = Modifier.testTag("table_group_button"),
                 ) {
-                    Text("Group: ${view.groupBy.name.lowercase().replaceFirstChar { it.uppercase() }}")
+                    Text(
+                        text = "Group: ${view.groupBy.name.lowercase().replaceFirstChar { it.uppercase() }}",
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
                 DropdownMenu(expanded = showGroupMenu, onDismissRequest = { showGroupMenu = false }) {
                     GroupBy.entries.forEach { g ->
@@ -236,7 +259,7 @@ fun TableScreen(
                 ) {
                     Icon(Icons.Rounded.ViewColumn, contentDescription = "Columns", modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Columns")
+                    Text("Columns", maxLines = 1, softWrap = false)
                 }
                 DropdownMenu(expanded = showColumnsMenu, onDismissRequest = { showColumnsMenu = false }) {
                     availableColumns.forEach { col ->
@@ -294,6 +317,7 @@ fun TableScreen(
                                         color = if (isSorted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
+                                        softWrap = false,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     if (isSorted) {

@@ -2,6 +2,7 @@ package io.diem.app
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TableRows
 import androidx.compose.material.icons.rounded.Tag
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -158,7 +160,9 @@ fun DiemApp() {
                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                     modifier = Modifier.weight(1f),
                                 )
-                                TextButton(onClick = controller::dismissLoadError) { Text("Dismiss") }
+                                TextButton(onClick = controller::dismissLoadError) {
+                                    Text("Dismiss", maxLines = 1, softWrap = false)
+                                }
                             }
                         }
                     }
@@ -181,6 +185,7 @@ fun DiemApp() {
                                 MainCanvas(
                                     state = state,
                                     controller = controller,
+                                    isCompact = false,
                                     onOpenFilterDialog = { filterDialogTarget = it },
                                     onOpenPresetEditor = { editingPreset = true to it },
                                     onNewCustomField = { showCustomFieldDialog = true },
@@ -233,6 +238,7 @@ fun DiemApp() {
                                 MainCanvas(
                                     state = state,
                                     controller = controller,
+                                    isCompact = true,
                                     onOpenFilterDialog = { filterDialogTarget = it },
                                     onOpenPresetEditor = { editingPreset = true to it },
                                     onNewCustomField = { showCustomFieldDialog = true },
@@ -248,13 +254,13 @@ fun DiemApp() {
                                     selected = state.navTarget == DiemNavTarget.GlobalFeed,
                                     onClick = { controller.navigate(DiemNavTarget.GlobalFeed) },
                                     icon = { Icon(Icons.Rounded.DynamicFeed, contentDescription = "Feed") },
-                                    label = { Text("Feed") },
+                                    label = { Text("Feed", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                                 )
                                 NavigationBarItem(
                                     selected = state.navTarget == DiemNavTarget.GlobalCalendar,
                                     onClick = { controller.navigate(DiemNavTarget.GlobalCalendar) },
                                     icon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = "Calendar") },
-                                    label = { Text("Calendar") },
+                                    label = { Text("Calendar", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                                 )
                                 NavigationBarItem(
                                     selected = state.navTarget is DiemNavTarget.WorkspaceView,
@@ -262,13 +268,13 @@ fun DiemApp() {
                                         if (firstWsId != null) controller.navigate(DiemNavTarget.WorkspaceView(firstWsId))
                                     },
                                     icon = { Icon(Icons.Rounded.TableRows, contentDescription = "Table") },
-                                    label = { Text("Table") },
+                                    label = { Text("Table", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                                 )
                                 NavigationBarItem(
                                     selected = state.navTarget == DiemNavTarget.Settings,
                                     onClick = { controller.navigate(DiemNavTarget.Settings) },
                                     icon = { Icon(Icons.Rounded.Settings, contentDescription = "Settings") },
-                                    label = { Text("Settings") },
+                                    label = { Text("Settings", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                                 )
                             }
                         }
@@ -490,6 +496,9 @@ private fun RailItem(
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -499,6 +508,7 @@ private fun RailItem(
 private fun MainCanvas(
     state: io.diem.app.state.DiemUiState,
     controller: DiemStateController,
+    isCompact: Boolean,
     onOpenFilterDialog: (SavedView) -> Unit,
     onOpenPresetEditor: (SchedulerPreset?) -> Unit,
     onNewCustomField: () -> Unit,
@@ -535,6 +545,42 @@ private fun MainCanvas(
             val wsViews = state.viewsForWorkspace(nav.workspaceId)
             val activeView = state.currentView() ?: wsViews.firstOrNull()
             Column(modifier = Modifier.fillMaxSize()) {
+                if (isCompact && state.workspaces.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        state.workspaces.forEach { ws ->
+                            FilterChip(
+                                selected = ws.id == nav.workspaceId,
+                                onClick = { controller.navigate(DiemNavTarget.WorkspaceView(ws.id)) },
+                                label = {
+                                    Text(
+                                        text = ws.name,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                leadingIcon = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(ws.colorHex)),
+                                    )
+                                },
+                            )
+                        }
+                        IconButton(onClick = onNewWorkspace) {
+                            Icon(Icons.Rounded.Add, contentDescription = "New workspace", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
                 if (wsViews.isNotEmpty() && activeView != null) {
                     val selectedIndex = wsViews.indexOfFirst { it.id == activeView.id }.coerceAtLeast(0)
                     PrimaryTabRow(selectedTabIndex = selectedIndex) {
@@ -542,7 +588,14 @@ private fun MainCanvas(
                             Tab(
                                 selected = v.id == activeView.id,
                                 onClick = { controller.navigate(DiemNavTarget.WorkspaceView(nav.workspaceId, v.id)) },
-                                text = { Text(v.name) },
+                                text = {
+                                    Text(
+                                        text = v.name,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                             )
                         }
                     }

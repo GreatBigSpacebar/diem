@@ -3,9 +3,13 @@ package io.diem.app.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,6 +50,7 @@ import core.diem.lib.model.WorkspaceId
 import io.diem.app.state.DiemUiState
 import io.diem.app.ui.components.PriorityIndicatorRail
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FeedScreen(
     state: DiemUiState,
@@ -72,11 +77,13 @@ fun FeedScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f).widthIn(min = 180.dp)) {
                     Text(
                         text = if (workspaceFilter == null) "Global Feed" else "${state.workspaceNames[workspaceFilter] ?: "Workspace"} Feed",
                         style = MaterialTheme.typography.headlineSmall,
@@ -93,7 +100,7 @@ fun FeedScreen(
                 ) {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Schedule")
+                    Text("Schedule", maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -156,6 +163,7 @@ fun FeedScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FeedActionCard(
     card: FeedCard,
@@ -176,13 +184,13 @@ private fun FeedActionCard(
         onClick = onSelect,
         modifier = modifier.fillMaxWidth(),
     ) {
-        Row(modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
             val cardTask = card.task
             if (cardTask != null) {
                 PriorityIndicatorRail(
                     priority = cardTask.priority,
                     isComplete = cardTask.status == Status.Complete,
-                    modifier = Modifier.width(34.dp).height(104.dp),
+                    modifier = Modifier.width(34.dp).fillMaxHeight(),
                 )
             }
             Column(
@@ -208,26 +216,30 @@ private fun FeedActionCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
                     if (card.task != null) {
                         Button(onClick = onDone) {
                             Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Done")
+                            Text("Done", maxLines = 1, softWrap = false)
                         }
                         FilledTonalButton(onClick = onStart) {
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Start")
+                            Text("Start", maxLines = 1, softWrap = false)
                         }
                     }
                     OutlinedButton(onClick = { onSnooze(1) }) {
                         Icon(Icons.Rounded.Snooze, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Snooze")
+                        Text("Snooze", maxLines = 1, softWrap = false)
                     }
                     TextButton(onClick = { onSnooze(4) }) {
-                        Text("Not now")
+                        Text("Not now", maxLines = 1, softWrap = false)
                     }
                 }
             }

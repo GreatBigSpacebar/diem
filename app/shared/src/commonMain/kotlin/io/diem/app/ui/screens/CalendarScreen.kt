@@ -4,10 +4,13 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -23,13 +26,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Undo
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -40,9 +45,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,6 +85,7 @@ import kotlin.time.Duration.Companion.days
 
 private val HOUR_HEIGHT = 52.dp
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CalendarScreen(
     state: DiemUiState,
@@ -125,8 +135,16 @@ fun CalendarScreen(
         }
     }
 
+    var showMobilePresetsDialog by remember { mutableStateOf(false) }
+
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val showSidebar = maxWidth >= 820.dp
+        val isCompact = maxWidth < 600.dp
+        val gutterWidth = if (isCompact) 46.dp else 56.dp
+        val monthTitle = remember(visibleDates) {
+            val first = visibleDates.first()
+            "${first.month.name.lowercase().replaceFirstChar { it.uppercase() }} ${first.year}"
+        }
         Row(modifier = Modifier.fillMaxSize()) {
             if (showSidebar) {
                 CalendarSidebar(
@@ -144,84 +162,175 @@ fun CalendarScreen(
             }
 
             Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                // Header toolbar
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    IconButton(onClick = { onShiftDays(if (state.calendarWeekMode) -7 else -1) }) {
-                        Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous")
-                    }
-                    OutlinedButton(onClick = {
-                        val today = kotlin.time.Clock.System.now().toLocalDateTime(tz).date
-                        onSelectDate(today)
-                    }) {
-                        Text("Today")
-                    }
-                    IconButton(onClick = { onShiftDays(if (state.calendarWeekMode) 7 else 1) }) {
-                        Icon(Icons.Rounded.ChevronRight, contentDescription = "Next")
-                    }
-                    Text(
-                        text = "${visibleDates.first().month.name.lowercase().replaceFirstChar { it.uppercase() }} ${visibleDates.first().year}",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    FilterChip(
-                        selected = !state.calendarWeekMode,
-                        onClick = { onSetWeekMode(false) },
-                        label = { Text("Day") },
-                    )
-                    FilterChip(
-                        selected = state.calendarWeekMode,
-                        onClick = { onSetWeekMode(true) },
-                        label = { Text("Week") },
-                    )
-                    if (!showSidebar) {
-                        Button(
-                            onClick = onRequestSchedule,
-                            modifier = Modifier.testTag("calendar_schedule_button"),
+                // Header toolbar: two clean rows on compact phones so labels never wrap vertically
+                if (isCompact) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                            IconButton(onClick = { onShiftDays(if (state.calendarWeekMode) -7 else -1) }) {
+                                Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous")
+                            }
+                            Text(
+                                text = monthTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                            )
+                            IconButton(onClick = { onShiftDays(if (state.calendarWeekMode) 7 else 1) }) {
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = "Next")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val today = kotlin.time.Clock.System.now().toLocalDateTime(tz).date
+                                    onSelectDate(today)
+                                },
+                            ) {
+                                Text("Today", maxLines = 1, softWrap = false)
+                            }
+                        }
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            FilterChip(
+                                selected = !state.calendarWeekMode,
+                                onClick = { onSetWeekMode(false) },
+                                label = { Text("Day", maxLines = 1, softWrap = false) },
+                            )
+                            FilterChip(
+                                selected = state.calendarWeekMode,
+                                onClick = { onSetWeekMode(true) },
+                                label = { Text("Week", maxLines = 1, softWrap = false) },
+                            )
+                            OutlinedButton(onClick = { showMobilePresetsDialog = true }) {
+                                Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                val notes = displaySchedule.problems.size
+                                Text(
+                                    text = if (notes > 0) "Presets ($notes)" else "Presets",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                            Button(
+                                onClick = onRequestSchedule,
+                                modifier = Modifier.testTag("calendar_schedule_button"),
+                            ) {
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(if (state.scheduleOutOfDate) "Reschedule*" else "Schedule", maxLines = 1, softWrap = false)
+                            }
+                            if (state.lastUndoBlocks != null) {
+                                IconButton(onClick = onUndoSchedule) {
+                                    Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Undo schedule")
+                                }
+                            }
                         }
                     }
-                    if (state.lastUndoBlocks != null) {
-                        IconButton(onClick = onUndoSchedule) {
-                            Icon(Icons.Rounded.Undo, contentDescription = "Undo schedule")
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        IconButton(onClick = { onShiftDays(if (state.calendarWeekMode) -7 else -1) }) {
+                            Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous")
+                        }
+                        OutlinedButton(onClick = {
+                            val today = kotlin.time.Clock.System.now().toLocalDateTime(tz).date
+                            onSelectDate(today)
+                        }) {
+                            Text("Today", maxLines = 1, softWrap = false)
+                        }
+                        IconButton(onClick = { onShiftDays(if (state.calendarWeekMode) 7 else 1) }) {
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = "Next")
+                        }
+                        Text(
+                            text = monthTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        FilterChip(
+                            selected = !state.calendarWeekMode,
+                            onClick = { onSetWeekMode(false) },
+                            label = { Text("Day", maxLines = 1, softWrap = false) },
+                        )
+                        FilterChip(
+                            selected = state.calendarWeekMode,
+                            onClick = { onSetWeekMode(true) },
+                            label = { Text("Week", maxLines = 1, softWrap = false) },
+                        )
+                        if (!showSidebar) {
+                            OutlinedButton(onClick = { showMobilePresetsDialog = true }) {
+                                Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Presets", maxLines = 1, softWrap = false)
+                            }
+                            Button(
+                                onClick = onRequestSchedule,
+                                modifier = Modifier.testTag("calendar_schedule_button"),
+                            ) {
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Schedule", maxLines = 1, softWrap = false)
+                            }
+                        }
+                        if (state.lastUndoBlocks != null) {
+                            IconButton(onClick = onUndoSchedule) {
+                                Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Undo schedule")
+                            }
                         }
                     }
                 }
 
-                // Preview banner
+                // Preview / out-of-date banner (FlowRow avoids squishing text on narrow phones)
                 if (state.previewSchedule != null) {
                     Surface(
                         color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                         shape = RoundedCornerShape(12.dp),
                     ) {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
                                 text = "Preview: ${state.previewSchedule.proposedBlocks.size} blocks, ${state.previewSchedule.problems.size} note(s)",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.weight(1f),
                             )
-                            OutlinedButton(onClick = onDiscardPreview) { Text("Discard") }
-                            Button(onClick = onAcceptPreview, modifier = Modifier.testTag("preview_accept_button")) {
-                                Text("Accept")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = onDiscardPreview) {
+                                    Text("Discard", maxLines = 1, softWrap = false)
+                                }
+                                Button(onClick = onAcceptPreview, modifier = Modifier.testTag("preview_accept_button")) {
+                                    Text("Accept", maxLines = 1, softWrap = false)
+                                }
                             }
                         }
                     }
                 } else if (state.scheduleOutOfDate) {
                     Surface(
                         color = MaterialTheme.colorScheme.tertiaryContainer,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                         shape = RoundedCornerShape(10.dp),
                     ) {
                         Row(
@@ -233,74 +342,107 @@ fun CalendarScreen(
                             Text(
                                 text = "Schedule is out of date",
                                 style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
-                            OutlinedButton(onClick = onRequestSchedule) { Text("Preview") }
+                            Spacer(Modifier.width(8.dp))
+                            OutlinedButton(onClick = onRequestSchedule) {
+                                Text("Preview", maxLines = 1, softWrap = false)
+                            }
                         }
                     }
                 }
 
-                // Day headers
-                Row(modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = 8.dp)) {
-                    visibleDates.forEach { d ->
-                        val isSelected = d == state.calendarDate
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { onSelectDate(d) }
-                                .padding(vertical = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(
-                                text = d.dayOfWeek.name.take(3),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent),
-                                contentAlignment = Alignment.Center,
+                // Shared horizontal scroll on compact Week mode so 7 columns stay readable instead of crushing to ~42dp
+                val useHorizScroll = isCompact && state.calendarWeekMode
+                val dayColWidth = if (useHorizScroll) 96.dp else 0.dp
+                val hScrollState = rememberScrollState()
+                val allDayEvents = eventsToRender.filter { it.isAllDay }
+                val tasksById = remember(state.items) { state.items.filterIsInstance<Task>().associateBy { it.id } }
+                val mono = LocalDiemTokens.current.monoFont
+                val gridScroll = rememberScrollState(initial = 400) // Start scrolled near 07:00
+
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.width(gutterWidth))
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .then(if (useHorizScroll) Modifier.horizontalScroll(hScrollState) else Modifier)
+                            .padding(end = 8.dp),
+                    ) {
+                        visibleDates.forEach { d ->
+                            val isSelected = d == state.calendarDate
+                            val colMod = if (useHorizScroll) Modifier.width(dayColWidth) else Modifier.weight(1f)
+                            Column(
+                                modifier = colMod
+                                    .clickable { onSelectDate(d) }
+                                    .padding(vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Text(
-                                    text = d.day.toString(),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
+                                    text = d.dayOfWeek.name.take(3),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = d.day.toString(),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
                 // All-day row
-                val allDayEvents = eventsToRender.filter { it.isAllDay }
                 if (allDayEvents.isNotEmpty()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                            .padding(start = 56.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow),
                     ) {
-                        visibleDates.forEach { d ->
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                val dayStart = d.atTime(0, 0).toInstant(tz)
-                                val dayEnd = dayStart + 1.days
-                                allDayEvents.filter { it.start < dayEnd && it.end > dayStart }.forEach { ei ->
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.secondaryContainer,
-                                        shape = RoundedCornerShape(4.dp),
-                                        onClick = { onSelectItem(ei.event.id) },
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Text(
-                                            text = ei.event.title,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                                        )
+                        Spacer(Modifier.width(gutterWidth))
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .then(if (useHorizScroll) Modifier.horizontalScroll(hScrollState) else Modifier)
+                                .padding(end = 8.dp, top = 4.dp, bottom = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            visibleDates.forEach { d ->
+                                val colMod = if (useHorizScroll) Modifier.width(dayColWidth) else Modifier.weight(1f)
+                                Column(modifier = colMod, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    val dayStart = d.atTime(0, 0).toInstant(tz)
+                                    val dayEnd = dayStart + 1.days
+                                    allDayEvents.filter { it.start < dayEnd && it.end > dayStart }.forEach { ei ->
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.secondaryContainer,
+                                            shape = RoundedCornerShape(4.dp),
+                                            onClick = { onSelectItem(ei.event.id) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Text(
+                                                text = ei.event.title,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -311,18 +453,14 @@ fun CalendarScreen(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 // Scrollable 24-hour time grid (handles midnight-spanning items cleanly!)
-                val tasksById = remember(state.items) { state.items.filterIsInstance<Task>().associateBy { it.id } }
-                val mono = LocalDiemTokens.current.monoFont
-                val gridScroll = rememberScrollState(initial = 400) // Start scrolled near 07:00
                 Row(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .verticalScroll(gridScroll)
-                        .padding(end = 8.dp),
+                        .verticalScroll(gridScroll),
                 ) {
-                    // Time gutter
-                    Column(modifier = Modifier.width(56.dp)) {
+                    // Fixed Time gutter
+                    Column(modifier = Modifier.width(gutterWidth)) {
                         for (h in 0..23) {
                             Box(
                                 modifier = Modifier.height(HOUR_HEIGHT).fillMaxWidth().padding(end = 6.dp),
@@ -333,33 +471,74 @@ fun CalendarScreen(
                                     fontFamily = mono,
                                     fontSize = 10.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                         }
                     }
 
                     // Day columns
-                    visibleDates.forEach { d ->
-                        val dayStart = d.atTime(0, 0).toInstant(tz)
-                        val dayEnd = dayStart + 1.days
-                        DayGridColumn(
-                            dayStart = dayStart,
-                            dayEnd = dayEnd,
-                            windows = windowsToRender.filter { it.start < dayEnd && it.end > dayStart },
-                            events = eventsToRender.filter { !it.isAllDay && it.start < dayEnd && it.end > dayStart },
-                            blocks = blocksToRender.filter { it.start < dayEnd && it.end > dayStart },
-                            atRiskIds = displaySchedule.atRiskTaskIds,
-                            tasksById = tasksById,
-                            onSelectItem = onSelectItem,
-                            onToggleBlockPinned = onToggleBlockPinned,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(HOUR_HEIGHT * 24)
-                                .border(width = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant),
-                        )
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .then(if (useHorizScroll) Modifier.horizontalScroll(hScrollState) else Modifier)
+                            .padding(end = 8.dp),
+                    ) {
+                        visibleDates.forEach { d ->
+                            val dayStart = d.atTime(0, 0).toInstant(tz)
+                            val dayEnd = dayStart + 1.days
+                            val colMod = if (useHorizScroll) Modifier.width(dayColWidth) else Modifier.weight(1f)
+                            DayGridColumn(
+                                dayStart = dayStart,
+                                dayEnd = dayEnd,
+                                windows = windowsToRender.filter { it.start < dayEnd && it.end > dayStart },
+                                events = eventsToRender.filter { !it.isAllDay && it.start < dayEnd && it.end > dayStart },
+                                blocks = blocksToRender.filter { it.start < dayEnd && it.end > dayStart },
+                                atRiskIds = displaySchedule.atRiskTaskIds,
+                                tasksById = tasksById,
+                                onSelectItem = onSelectItem,
+                                onToggleBlockPinned = onToggleBlockPinned,
+                                modifier = colMod
+                                    .height(HOUR_HEIGHT * 24)
+                                    .border(width = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant),
+                            )
+                        }
                     }
                 }
             }
+        }
+
+        if (showMobilePresetsDialog) {
+            AlertDialog(
+                onDismissRequest = { showMobilePresetsDialog = false },
+                title = { Text("Presets & Schedule Notes") },
+                text = {
+                    CalendarSidebar(
+                        selectedDate = state.calendarDate,
+                        presets = state.presets,
+                        schedule = displaySchedule,
+                        outOfDate = state.scheduleOutOfDate,
+                        onSelectDate = {
+                            onSelectDate(it)
+                            showMobilePresetsDialog = false
+                        },
+                        onTogglePreset = onTogglePreset,
+                        onNewPreset = {
+                            showMobilePresetsDialog = false
+                            onNewPreset()
+                        },
+                        onRequestSchedule = {
+                            showMobilePresetsDialog = false
+                            onRequestSchedule()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { showMobilePresetsDialog = false }) { Text("Done") }
+                },
+            )
         }
     }
 }
@@ -512,7 +691,7 @@ private fun DayGridColumn(
                             Icons.Rounded.PushPin,
                             contentDescription = "Pinned block",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(12.dp).clickable { onToggleBlockPinned(block.id) },
+                            modifier = Modifier.size(12.dp),
                         )
                     }
                 }
@@ -644,7 +823,7 @@ private fun MiniMonthCalendar(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(28.dp)
+                                .height(36.dp)
                                 .clip(CircleShape)
                                 .background(if (active) MaterialTheme.colorScheme.primary else Color.Transparent)
                                 .clickable { onSelectDate(date) },
@@ -654,10 +833,12 @@ private fun MiniMonthCalendar(
                                 text = dayNum.toString(),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     } else {
-                        Spacer(modifier = Modifier.weight(1f).height(28.dp))
+                        Spacer(modifier = Modifier.weight(1f).height(36.dp))
                     }
                 }
             }

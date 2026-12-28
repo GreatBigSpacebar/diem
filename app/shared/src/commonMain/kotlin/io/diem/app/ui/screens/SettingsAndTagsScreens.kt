@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import core.diem.lib.model.AppSettings
 import core.diem.lib.model.AutoPolicy
@@ -173,15 +174,24 @@ fun SettingsScreen(
                 state.presets.forEach { preset ->
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = preset.enabled, onCheckedChange = { onTogglePreset(preset.id) })
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(preset.name, style = MaterialTheme.typography.bodyMedium)
+                        Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
                             Text(
-                                "${preset.maxDailyHours}h/day cap • ${preset.bufferMinutes}m buffer • ${preset.windowIds.size} window(s)",
+                                text = preset.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "${preset.maxDailyHours}h/day cap • ${preset.bufferMinutes}m buffer • ${preset.windowIds.size} window(s)",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        OutlinedButton(onClick = { onEditPreset(preset) }) { Text("Edit") }
+                        OutlinedButton(onClick = { onEditPreset(preset) }) {
+                            Text("Edit", maxLines = 1, softWrap = false)
+                        }
                         IconButton(onClick = { onDeletePreset(preset.id) }) {
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete preset", modifier = Modifier.size(18.dp))
                         }
@@ -207,12 +217,19 @@ fun SettingsScreen(
                 } else {
                     state.customFields.forEach { field ->
                         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(field.name, style = MaterialTheme.typography.bodyMedium)
+                            Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
                                 Text(
-                                    "${field.type.name} • ${state.workspaceNames[field.workspaceId] ?: field.workspaceId}",
+                                    text = field.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "${field.type.name} • ${state.workspaceNames[field.workspaceId] ?: field.workspaceId}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                             IconButton(onClick = { onDeleteCustomField(field.id) }) {
@@ -234,7 +251,13 @@ fun SettingsScreen(
             SettingsCard(title = "Workspaces") {
                 state.workspaces.forEach { ws ->
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(ws.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Text(
+                            text = ws.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
                         if (state.workspaces.size > 1) {
                             IconButton(onClick = { onDeleteWorkspace(ws.id) }) {
                                 Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete workspace", modifier = Modifier.size(18.dp))

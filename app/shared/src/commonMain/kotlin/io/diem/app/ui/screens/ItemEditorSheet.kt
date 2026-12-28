@@ -428,14 +428,16 @@ fun ItemEditorPane(
                     OutlinedTextField(
                         value = safeByDateText,
                         onValueChange = { safeByDateText = it },
-                        label = { Text("Safe by (YYYY-MM-DD)") },
+                        label = { Text("Safe by", maxLines = 1, softWrap = false) },
+                        placeholder = { Text("YYYY-MM-DD", maxLines = 1, softWrap = false) },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
                         value = dueByDateText,
                         onValueChange = { dueByDateText = it },
-                        label = { Text("Due by (YYYY-MM-DD)") },
+                        label = { Text("Due by", maxLines = 1, softWrap = false) },
+                        placeholder = { Text("YYYY-MM-DD", maxLines = 1, softWrap = false) },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
@@ -478,18 +480,24 @@ fun ItemEditorPane(
                                     Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove dependency", modifier = Modifier.size(18.dp))
                                 }
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(
-                                    checked = dep.releaseOnCancel,
-                                    onCheckedChange = { onToggleReleaseOnCancel(item.id, dep.taskId) },
-                                )
-                                Text("Release on cancel", style = MaterialTheme.typography.bodySmall)
-                                Spacer(Modifier.width(12.dp))
-                                Checkbox(
-                                    checked = dep.inheritDeadline,
-                                    onCheckedChange = { onToggleInheritDeadline(item.id, dep.taskId) },
-                                )
-                                Text("Inherit deadline", style = MaterialTheme.typography.bodySmall)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(
+                                        checked = dep.releaseOnCancel,
+                                        onCheckedChange = { onToggleReleaseOnCancel(item.id, dep.taskId) },
+                                    )
+                                    Text("Release on cancel", style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(
+                                        checked = dep.inheritDeadline,
+                                        onCheckedChange = { onToggleInheritDeadline(item.id, dep.taskId) },
+                                    )
+                                    Text("Inherit deadline", style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
+                                }
                             }
                         }
                     }
@@ -513,26 +521,29 @@ fun ItemEditorPane(
                     Switch(checked = isAllDay, onCheckedChange = { isAllDay = it })
                     Text("All-day", style = MaterialTheme.typography.bodyMedium)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = spanDateText,
-                        onValueChange = { spanDateText = it },
-                        label = { Text("Date (YYYY-MM-DD)") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1.4f),
-                    )
-                    if (!isAllDay) {
+                OutlinedTextField(
+                    value = spanDateText,
+                    onValueChange = { spanDateText = it },
+                    label = { Text("Date (YYYY-MM-DD)", maxLines = 1, softWrap = false) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (!isAllDay) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         OutlinedTextField(
                             value = spanStartHour,
                             onValueChange = { spanStartHour = it.filter(Char::isDigit) },
-                            label = { Text("Hour (0-23)") },
+                            label = { Text("Hour (0–23)", maxLines = 1, softWrap = false) },
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
                         OutlinedTextField(
                             value = spanDurationHours,
                             onValueChange = { spanDurationHours = it.filter(Char::isDigit) },
-                            label = { Text("Hours") },
+                            label = { Text("Hours", maxLines = 1, softWrap = false) },
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
@@ -546,12 +557,15 @@ fun ItemEditorPane(
                 }
                 if (item is Window) {
                     Text("Window Strength", style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         Strength.entries.forEach { s ->
                             FilterChip(
                                 selected = windowStrength == s,
                                 onClick = { windowStrength = s },
-                                label = { Text(s.name.lowercase().replaceFirstChar { it.uppercase() }) },
+                                label = { Text(s.name.lowercase().replaceFirstChar { it.uppercase() }, maxLines = 1, softWrap = false) },
                             )
                         }
                     }
@@ -591,21 +605,27 @@ fun ItemEditorPane(
         }
         recurrence?.let { r ->
             if (item is Task) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     DeadlineMode.entries.forEach { dm ->
                         FilterChip(
                             selected = r.deadlineMode == dm,
                             onClick = { recurrence = r.copy(deadlineMode = dm) },
-                            label = { Text(dm.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }) },
+                            label = { Text(dm.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }, maxLines = 1, softWrap = false) },
                         )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     MissedPolicy.entries.forEach { mp ->
                         FilterChip(
                             selected = r.missedPolicy == mp,
                             onClick = { recurrence = r.copy(missedPolicy = mp) },
-                            label = { Text("Missed: ${mp.name.lowercase().replaceFirstChar { it.uppercase() }}") },
+                            label = { Text("Missed: ${mp.name.lowercase().replaceFirstChar { it.uppercase() }}", maxLines = 1, softWrap = false) },
                         )
                     }
                 }
@@ -712,30 +732,37 @@ fun ItemEditorPane(
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = linkName,
                 onValueChange = { linkName = it },
-                placeholder = { Text("Label") },
+                placeholder = { Text("Link label (optional)") },
                 singleLine = true,
-                modifier = Modifier.weight(0.8f),
+                modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
-                value = linkUrl,
-                onValueChange = { linkUrl = it },
-                placeholder = { Text("https://...") },
-                singleLine = true,
-                modifier = Modifier.weight(1.2f),
-            )
-            OutlinedButton(
-                onClick = {
-                    onAddLinkAttachment(item.id, linkName, linkUrl)
-                    linkName = ""
-                    linkUrl = ""
-                },
-                enabled = linkUrl.isNotBlank(),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Attach link")
+                OutlinedTextField(
+                    value = linkUrl,
+                    onValueChange = { linkUrl = it },
+                    placeholder = { Text("https://...") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedButton(
+                    onClick = {
+                        onAddLinkAttachment(item.id, linkName, linkUrl)
+                        linkName = ""
+                        linkUrl = ""
+                    },
+                    enabled = linkUrl.isNotBlank(),
+                    modifier = Modifier.height(48.dp),
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Attach link")
+                }
             }
         }
         Spacer(Modifier.height(32.dp))
