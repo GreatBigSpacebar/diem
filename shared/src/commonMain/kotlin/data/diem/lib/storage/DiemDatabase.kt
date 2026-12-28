@@ -141,7 +141,11 @@ class DiemDatabase(private val store: DiemKeyValueStore) {
     }
 
     private fun persist(snapshot: DiemSnapshot) {
-        runCatching { store.write(json.encodeToString(snapshot)) }
+        try {
+            store.write(json.encodeToString(snapshot))
+        } catch (_: Throwable) {
+            // Best-effort persistence
+        }
     }
 }
 

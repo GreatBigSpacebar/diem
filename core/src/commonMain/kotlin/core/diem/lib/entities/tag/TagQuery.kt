@@ -4,6 +4,7 @@
 
 package core.diem.lib.entities.tag
 
+@ConsistentCopyVisibility
 data class TagQuery private constructor(
     val includedTags: Set<String> = emptySet(),
     val excludedTags: Set<String> = emptySet(),

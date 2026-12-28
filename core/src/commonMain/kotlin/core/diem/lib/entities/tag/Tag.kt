@@ -57,6 +57,7 @@ sealed interface Tag : Comparable<Tag> {
 
     }
 
+    @ConsistentCopyVisibility
     data class TagInstance internal constructor(
         override val tag: String,
         override val shorthand: String,

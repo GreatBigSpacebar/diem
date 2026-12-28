@@ -49,7 +49,6 @@ kotlin {
 dependencies {
     implementation(project(":app:shared"))
     implementation(project(":shared"))
-    implementation(project(":core"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.compose.uiToolingPreview)
     implementation(platform(libs.koin.bom))

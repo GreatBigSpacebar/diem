@@ -10,7 +10,11 @@ private class WebLocalStorageStore : DiemKeyValueStore {
     }
 
     override fun write(content: String) {
-        runCatching { localStorage.setItem(STORAGE_KEY, content) }
+        try {
+            localStorage.setItem(STORAGE_KEY, content)
+        } catch (_: Throwable) {
+            // Ignore quota or storage restriction errors
+        }
     }
 }
 

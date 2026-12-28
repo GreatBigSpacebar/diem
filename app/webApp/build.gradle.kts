@@ -21,8 +21,6 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(project(":app:shared"))
-            implementation(project(":shared"))
-            implementation(project(":core"))
             implementation(libs.compose.runtime)
             implementation(libs.compose.ui)
         }
