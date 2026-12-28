@@ -64,8 +64,15 @@ private class AndroidFileStoreImpl(private val context: Context?) : FileStore {
         return runCatching {
             val file = File(dir, hash)
             if (!file.exists()) error("Attachment file missing")
+            val resolvedMime = mime.ifBlank { "*/*" }
+            val uri = android.net.Uri.Builder()
+                .scheme("content")
+                .authority("${ctx.packageName}.fileprovider")
+                .appendPath(hash)
+                .appendQueryParameter("mime", resolvedMime)
+                .build()
             val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(android.net.Uri.fromFile(file), mime.ifBlank { "*/*" })
+                setDataAndType(uri, resolvedMime)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             ctx.startActivity(intent)

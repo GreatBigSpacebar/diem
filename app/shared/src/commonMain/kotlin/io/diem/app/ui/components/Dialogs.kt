@@ -9,19 +9,25 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -42,11 +48,15 @@ import androidx.compose.ui.unit.dp
 import core.diem.lib.domain.InheritanceSuggestion
 import core.diem.lib.entities.Priority
 import core.diem.lib.entities.Status
+import core.diem.lib.model.CustomFieldDefinition
 import core.diem.lib.model.EditScope
+import core.diem.lib.model.FieldOption
 import core.diem.lib.model.FieldType
 import core.diem.lib.model.Filter
+import core.diem.lib.model.Item
 import core.diem.lib.model.ItemType
 import core.diem.lib.model.SchedulerPreset
+import core.diem.lib.model.ViewKind
 import core.diem.lib.model.Window
 import core.diem.lib.model.Workspace
 import io.diem.app.state.RecurrenceScopePrompt
@@ -148,16 +158,24 @@ fun FilterBuilderDialog(
     title: String,
     initialFilter: Filter,
     workspaces: List<Workspace>,
+    items: List<Item> = emptyList(),
     onApply: (Filter) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var selectedType by remember { mutableStateOf<ItemType?>(null) }
-    var selectedPriority by remember { mutableStateOf<Priority?>(null) }
-    var selectedStatus by remember { mutableStateOf<Status?>(null) }
-    var selectedWorkspace by remember { mutableStateOf<String?>(null) }
-    var tagText by remember { mutableStateOf("") }
-    var hasDeadlineOnly by remember { mutableStateOf(false) }
-    var negateAll by remember { mutableStateOf(false) }
+    val parsed = remember(initialFilter) { parseSimpleFilter(initialFilter) }
+    var selectedType by remember(initialFilter) { mutableStateOf(parsed.type) }
+    var selectedPriority by remember(initialFilter) { mutableStateOf(parsed.priority) }
+    var selectedStatus by remember(initialFilter) { mutableStateOf(parsed.status) }
+    var selectedWorkspace by remember(initialFilter) { mutableStateOf(parsed.workspaceId) }
+    var selectedItemId by remember(initialFilter) { mutableStateOf(parsed.itemId) }
+    var tagText by remember(initialFilter) { mutableStateOf(parsed.tag.orEmpty()) }
+    var queryText by remember(initialFilter) { mutableStateOf(parsed.textQuery.orEmpty()) }
+    var hasDeadlineOnly by remember(initialFilter) { mutableStateOf(parsed.hasDeadline) }
+    var useOrCombinator by remember(initialFilter) { mutableStateOf(parsed.useOr) }
+    var negateAll by remember(initialFilter) { mutableStateOf(parsed.negated) }
+
+    val wsNames = remember(workspaces) { workspaces.associate { it.id to it.name } }
+    val itemTitles = remember(items) { items.associate { it.id to it.title } }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -167,14 +185,31 @@ fun FilterBuilderDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("Current: ${initialFilter.summary()}", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    text = "Current: ${initialFilter.summary(wsNames, itemTitles)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text("Combine conditions", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(
+                        selected = !useOrCombinator,
+                        onClick = { useOrCombinator = false },
+                        label = { Text("Match ALL (AND)", maxLines = 1, softWrap = false) },
+                    )
+                    FilterChip(
+                        selected = useOrCombinator,
+                        onClick = { useOrCombinator = true },
+                        label = { Text("Match ANY (OR)", maxLines = 1, softWrap = false) },
+                    )
+                }
                 Text("Type", style = MaterialTheme.typography.labelMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ItemType.entries.forEach { t ->
                         FilterChip(
                             selected = selectedType == t,
                             onClick = { selectedType = if (selectedType == t) null else t },
-                            label = { Text(t.name) },
+                            label = { Text(t.name.lowercase().replaceFirstChar { it.uppercase() }, maxLines = 1, softWrap = false) },
                         )
                     }
                 }
@@ -184,17 +219,27 @@ fun FilterBuilderDialog(
                         FilterChip(
                             selected = selectedWorkspace == ws.id,
                             onClick = { selectedWorkspace = if (selectedWorkspace == ws.id) null else ws.id },
-                            label = { Text(ws.name) },
+                            label = { Text(ws.name, maxLines = 1, softWrap = false) },
                         )
                     }
                 }
-                Text("Priority", style = MaterialTheme.typography.labelMedium)
+                Text("Status (Tasks)", style = MaterialTheme.typography.labelMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(Priority.Critical, Priority.Major, Priority.Minor).forEach { p ->
+                    Status.DefaultAvailableStatuses.forEach { st ->
+                        FilterChip(
+                            selected = selectedStatus == st,
+                            onClick = { selectedStatus = if (selectedStatus == st) null else st },
+                            label = { Text(st.name, maxLines = 1, softWrap = false) },
+                        )
+                    }
+                }
+                Text("Priority (Tasks)", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(Priority.Critical, Priority.Major, Priority.Important, Priority.Minor).forEach { p ->
                         FilterChip(
                             selected = selectedPriority == p,
                             onClick = { selectedPriority = if (selectedPriority == p) null else p },
-                            label = { Text(p.name) },
+                            label = { Text(p.name, maxLines = 1, softWrap = false) },
                         )
                     }
                 }
@@ -206,6 +251,24 @@ fun FilterBuilderDialog(
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                OutlinedTextField(
+                    value = queryText,
+                    onValueChange = { queryText = it },
+                    label = { Text("Title / notes contains (optional)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (items.isNotEmpty() && selectedItemId != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "Specific item: ${itemTitles[selectedItemId] ?: selectedItemId}",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { selectedItemId = null }) { Text("Clear") }
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = hasDeadlineOnly, onCheckedChange = { hasDeadlineOnly = it })
                     Text("Has deadline")
@@ -224,13 +287,15 @@ fun FilterBuilderDialog(
                         selectedWorkspace?.let { add(Filter.InWorkspace(it)) }
                         selectedPriority?.let { add(Filter.HasPriority(it)) }
                         selectedStatus?.let { add(Filter.HasStatus(it)) }
-                        if (tagText.isNotBlank()) add(Filter.HasTag(tagText.trim().lowercase()))
+                        selectedItemId?.let { add(Filter.SpecificItem(it)) }
+                        if (tagText.isNotBlank()) add(Filter.HasTag(tagText.trim().lowercase().removePrefix("#")))
+                        if (queryText.isNotBlank()) add(Filter.TextContains(queryText.trim()))
                         if (hasDeadlineOnly) add(Filter.HasDeadline)
                     }
                     val combined = when (parts.size) {
                         0 -> Filter.All
                         1 -> parts.first()
-                        else -> Filter.And(parts)
+                        else -> if (useOrCombinator) Filter.Or(parts) else Filter.And(parts)
                     }
                     onApply(if (negateAll && combined != Filter.All) Filter.Not(combined) else combined)
                 },
@@ -247,13 +312,79 @@ fun FilterBuilderDialog(
     )
 }
 
+private data class ParsedFilterDraft(
+    val type: ItemType? = null,
+    val priority: Priority? = null,
+    val status: Status? = null,
+    val workspaceId: String? = null,
+    val itemId: String? = null,
+    val tag: String? = null,
+    val textQuery: String? = null,
+    val hasDeadline: Boolean = false,
+    val useOr: Boolean = false,
+    val negated: Boolean = false,
+)
+
+private fun parseSimpleFilter(filter: Filter): ParsedFilterDraft {
+    var negated = false
+    val core = if (filter is Filter.Not) {
+        negated = true
+        filter.filter
+    } else filter
+
+    val useOr = core is Filter.Or
+    val atoms = when (core) {
+        is Filter.And -> core.filters
+        is Filter.Or -> core.filters
+        Filter.All, Filter.None -> emptyList()
+        else -> listOf(core)
+    }
+
+    var type: ItemType? = null
+    var priority: Priority? = null
+    var status: Status? = null
+    var workspaceId: String? = null
+    var itemId: String? = null
+    var tag: String? = null
+    var textQuery: String? = null
+    var hasDeadline = false
+
+    atoms.forEach { atom ->
+        when (atom) {
+            is Filter.OfType -> if (type == null) type = atom.type
+            is Filter.HasPriority -> if (priority == null) priority = atom.priority
+            is Filter.HasStatus -> if (status == null) status = atom.status
+            is Filter.InWorkspace -> if (workspaceId == null) workspaceId = atom.workspaceId
+            is Filter.SpecificItem -> if (itemId == null) itemId = atom.itemId
+            is Filter.HasTag -> if (tag == null) tag = atom.tagId
+            is Filter.TextContains -> if (textQuery == null) textQuery = atom.query
+            Filter.HasDeadline -> hasDeadline = true
+            else -> Unit
+        }
+    }
+
+    return ParsedFilterDraft(
+        type = type,
+        priority = priority,
+        status = status,
+        workspaceId = workspaceId,
+        itemId = itemId,
+        tag = tag,
+        textQuery = textQuery,
+        hasDeadline = hasDeadline,
+        useOr = useOr,
+        negated = negated,
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WorkspaceCreatorDialog(
+    initial: Workspace? = null,
     onCreate: (String, Long) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var name by remember { mutableStateOf("") }
+    var name by remember(initial?.id) { mutableStateOf(initial?.name.orEmpty()) }
     val palette = listOf(
         0xFF2456D3 to "Blue",
         0xFF0E8FA3 to "Teal",
@@ -261,10 +392,10 @@ fun WorkspaceCreatorDialog(
         0xFFE5A524 to "Amber",
         0xFFD42E3F to "Red",
     )
-    var color by remember { mutableStateOf(palette.first().first) }
+    var color by remember(initial?.id) { mutableStateOf(initial?.colorHex ?: palette.first().first) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New Workspace") },
+        title = { Text(if (initial == null) "New Workspace" else "Edit Workspace") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
@@ -318,7 +449,58 @@ fun WorkspaceCreatorDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onCreate(name, color) }, enabled = name.isNotBlank()) { Text("Create") }
+            Button(
+                onClick = { onCreate(name, color) },
+                enabled = name.isNotBlank(),
+            ) {
+                Text(if (initial == null) "Create" else "Save")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SavedViewDialog(
+    title: String,
+    initialName: String = "",
+    allowKindPicker: Boolean,
+    onConfirm: (name: String, kind: ViewKind) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by remember { mutableStateOf(initialName) }
+    var kind by remember { mutableStateOf(ViewKind.TABLE) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("View name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (allowKindPicker) {
+                    Text("View type", style = MaterialTheme.typography.labelMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ViewKind.entries.forEach { k ->
+                            FilterChip(
+                                selected = kind == k,
+                                onClick = { kind = k },
+                                label = { Text(k.name.lowercase().replaceFirstChar { it.uppercase() }, maxLines = 1, softWrap = false) },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onConfirm(name.trim(), kind) }, enabled = name.isNotBlank()) {
+                Text("Save")
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
@@ -411,17 +593,38 @@ fun PresetEditorDialog(
 fun CustomFieldCreatorDialog(
     workspaces: List<Workspace>,
     defaultWorkspaceId: String,
-    onCreate: (String, String, FieldType, Set<ItemType>) -> Unit,
+    initial: CustomFieldDefinition? = null,
+    onCreate: (
+        wsId: String,
+        name: String,
+        type: FieldType,
+        appliesTo: Set<ItemType>,
+        currency: String,
+        decimals: Int,
+        maxRating: Int,
+        options: List<FieldOption>,
+    ) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var name by remember { mutableStateOf("") }
-    var wsId by remember { mutableStateOf(defaultWorkspaceId) }
-    var type by remember { mutableStateOf(FieldType.TEXT) }
-    var appliesTo by remember { mutableStateOf(setOf(ItemType.TASK, ItemType.EVENT, ItemType.WINDOW)) }
+    var name by remember(initial?.id) { mutableStateOf(initial?.name.orEmpty()) }
+    var wsId by remember(initial?.id) { mutableStateOf(initial?.workspaceId ?: defaultWorkspaceId) }
+    var type by remember(initial?.id) { mutableStateOf(initial?.type ?: FieldType.TEXT) }
+    var appliesTo by remember(initial?.id) {
+        mutableStateOf(initial?.appliesTo ?: setOf(ItemType.TASK, ItemType.EVENT, ItemType.WINDOW))
+    }
+    var currency by remember(initial?.id) { mutableStateOf(initial?.currency ?: "USD") }
+    var decimalsText by remember(initial?.id) { mutableStateOf((initial?.decimals ?: 2).toString()) }
+    var maxRatingText by remember(initial?.id) { mutableStateOf((initial?.maxRating ?: 5).toString()) }
+    var options by remember(initial?.id) { mutableStateOf(initial?.options ?: emptyList()) }
+    var newOptionLabel by remember(initial?.id) { mutableStateOf("") }
+    var optionCounter by remember(initial?.id) { mutableStateOf((initial?.options?.size ?: 0) + 1) }
+
+    val isEditing = initial != null
+    val needsOptions = type == FieldType.DROPDOWN || type == FieldType.LABELS
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New Custom Field") },
+        title = { Text(if (isEditing) "Edit Custom Field" else "New Custom Field") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -434,21 +637,130 @@ fun CustomFieldCreatorDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    workspaces.forEach { ws ->
-                        FilterChip(selected = wsId == ws.id, onClick = { wsId = ws.id }, label = { Text(ws.name) })
+                if (!isEditing) {
+                    Text("Workspace", style = MaterialTheme.typography.labelMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        workspaces.forEach { ws ->
+                            FilterChip(
+                                selected = wsId == ws.id,
+                                onClick = { wsId = ws.id },
+                                label = { Text(ws.name, maxLines = 1, softWrap = false) },
+                            )
+                        }
                     }
+                    Text("Type (cannot be changed later)", style = MaterialTheme.typography.labelMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FieldType.entries.forEach { ft ->
+                            FilterChip(
+                                selected = type == ft,
+                                onClick = { type = ft },
+                                label = {
+                                    Text(
+                                        text = ft.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() },
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "Type: ${type.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }} (locked)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                Text("Type (cannot be changed later)", style = MaterialTheme.typography.labelMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FieldType.entries.forEach { ft ->
-                        FilterChip(
-                            selected = type == ft,
-                            onClick = { type = ft },
-                            label = { Text(ft.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }) },
+
+                when (type) {
+                    FieldType.MONEY -> {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = currency,
+                                onValueChange = { currency = it.take(5).uppercase() },
+                                label = { Text("Currency") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            OutlinedTextField(
+                                value = decimalsText,
+                                onValueChange = { decimalsText = it.filter(Char::isDigit).take(1) },
+                                label = { Text("Decimals") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                    FieldType.NUMBER -> {
+                        OutlinedTextField(
+                            value = decimalsText,
+                            onValueChange = { decimalsText = it.filter(Char::isDigit).take(1) },
+                            label = { Text("Decimals (0–6)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
+                    FieldType.RATING -> {
+                        OutlinedTextField(
+                            value = maxRatingText,
+                            onValueChange = { maxRatingText = it.filter(Char::isDigit).take(2) },
+                            label = { Text("Max rating (1–10)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    FieldType.DROPDOWN, FieldType.LABELS -> {
+                        Text("Options", style = MaterialTheme.typography.labelMedium)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            options.forEach { opt ->
+                                FilterChip(
+                                    selected = true,
+                                    onClick = { options = options.filterNot { it.id == opt.id } },
+                                    label = { Text(opt.label, maxLines = 1, softWrap = false) },
+                                    trailingIcon = {
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = "Remove ${opt.label}",
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedTextField(
+                                value = newOptionLabel,
+                                onValueChange = { newOptionLabel = it },
+                                placeholder = { Text("Add option...") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    val lbl = newOptionLabel.trim()
+                                    if (lbl.isNotEmpty()) {
+                                        val nextId = "opt_${optionCounter++}_${lbl.lowercase().filter(Char::isLetterOrDigit).take(6)}"
+                                        options = options + FieldOption(id = nextId, label = lbl)
+                                        newOptionLabel = ""
+                                    }
+                                },
+                                enabled = newOptionLabel.isNotBlank(),
+                                modifier = Modifier.height(48.dp),
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = "Add option")
+                            }
+                        }
+                    }
+                    else -> Unit
                 }
+
                 Text("Applies to", style = MaterialTheme.typography.labelMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ItemType.entries.forEach { itype ->
@@ -459,14 +771,24 @@ fun CustomFieldCreatorDialog(
                                 val next = if (active) appliesTo - itype else appliesTo + itype
                                 if (next.isNotEmpty()) appliesTo = next
                             },
-                            label = { Text(itype.name) },
+                            label = { Text(itype.name.lowercase().replaceFirstChar { it.uppercase() }, maxLines = 1, softWrap = false) },
                         )
                     }
                 }
+                Spacer(Modifier.height(2.dp))
             }
         },
         confirmButton = {
-            Button(onClick = { onCreate(wsId, name, type, appliesTo) }, enabled = name.isNotBlank()) { Text("Create") }
+            Button(
+                onClick = {
+                    val decimals = decimalsText.toIntOrNull() ?: if (type == FieldType.MONEY) 2 else 0
+                    val maxRating = (maxRatingText.toIntOrNull() ?: 5).coerceIn(1, 10)
+                    onCreate(wsId, name, type, appliesTo, currency, decimals, maxRating, options)
+                },
+                enabled = name.isNotBlank() && (!needsOptions || options.isNotEmpty()),
+            ) {
+                Text(if (isEditing) "Save" else "Create")
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )

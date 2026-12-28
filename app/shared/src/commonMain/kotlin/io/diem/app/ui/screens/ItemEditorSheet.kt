@@ -18,12 +18,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -43,23 +45,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import core.diem.lib.domain.TaskTreeRules
 import core.diem.lib.entities.Priority
 import core.diem.lib.entities.Status
+import core.diem.lib.model.Attachment
 import core.diem.lib.model.AttachmentSource
 import core.diem.lib.model.DeadlineMode
 import core.diem.lib.model.Event
+import core.diem.lib.model.FieldId
 import core.diem.lib.model.FieldType
 import core.diem.lib.model.FieldValue
-import core.diem.lib.model.Filter
 import core.diem.lib.model.Item
 import core.diem.lib.model.ItemId
 import core.diem.lib.model.MissedPolicy
 import core.diem.lib.model.Recurrence
-import core.diem.lib.model.RecurrenceEnd
 import core.diem.lib.model.RecurrencePreset
 import core.diem.lib.model.Strength
 import core.diem.lib.model.Task
@@ -67,6 +71,7 @@ import core.diem.lib.model.TimeSpan
 import core.diem.lib.model.Window
 import core.diem.lib.model.validateFieldValue
 import io.diem.app.platform.PlatformBackHandler
+import io.diem.app.platform.rememberPlatformFilePicker
 import io.diem.app.state.DiemUiState
 import io.diem.app.ui.components.DiemTagChip
 import io.diem.app.ui.components.ItemTypeBadge
@@ -77,7 +82,6 @@ import kotlinx.datetime.LocalTime
 import kotlinx.datetime.atTime
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
-import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 
@@ -94,8 +98,11 @@ fun ItemEditorPane(
     onRemoveDependency: (dependentId: ItemId, prerequisiteId: ItemId) -> Unit,
     onToggleReleaseOnCancel: (dependentId: ItemId, prerequisiteId: ItemId) -> Unit,
     onToggleInheritDeadline: (dependentId: ItemId, prerequisiteId: ItemId) -> Unit,
-    onAddLinkAttachment: (itemId: ItemId, name: String, url: String) -> Unit,
+    onAddLinkAttachment: (itemId: ItemId, name: String, url: String, fieldId: FieldId?) -> Unit,
+    onAddStoredFileAttachment: (itemId: ItemId, name: String, bytes: ByteArray, mime: String, fieldId: FieldId?) -> Unit,
+    onOpenStoredAttachment: (Attachment) -> Unit,
     onDeleteAttachment: (String) -> Unit,
+    onAttachmentError: (String) -> Unit,
     onOpenWindowRuleBuilder: (Window) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -125,6 +132,22 @@ fun ItemEditorPane(
     }
 
     val tz = state.timeZone
+    val uriHandler = LocalUriHandler.current
+    var pendingFileFieldId by remember(item.id) { mutableStateOf<FieldId?>(null) }
+    val launchFilePicker = rememberPlatformFilePicker(
+        onResult = { picked ->
+            val targetField = pendingFileFieldId
+            pendingFileFieldId = null
+            if (picked != null) {
+                onAddStoredFileAttachment(item.id, picked.name, picked.bytes, picked.mime, targetField)
+            }
+        },
+        onError = { msg ->
+            pendingFileFieldId = null
+            onAttachmentError(msg)
+        },
+    )
+
     var title by remember(item.id, item.title) { mutableStateOf(item.title) }
     var note by remember(item.id, item.note) { mutableStateOf(item.note) }
     var tags by remember(item.id, item.tags) { mutableStateOf(item.tags) }
@@ -137,6 +160,8 @@ fun ItemEditorPane(
     var status by remember(item.id, task?.status) { mutableStateOf(task?.status ?: Status.Active) }
     var priority by remember(item.id, task?.priority) { mutableStateOf(task?.priority ?: Priority.DEFAULT) }
     var parentId by remember(item.id, task?.parentId) { mutableStateOf(task?.parentId) }
+    var showAllParents by remember(item.id) { mutableStateOf(false) }
+    var showAllDeps by remember(item.id) { mutableStateOf(false) }
     var estimateText by remember(item.id, task?.estimate) {
         mutableStateOf(task?.estimate?.inWholeMinutes?.toString() ?: "30")
     }
@@ -206,7 +231,8 @@ fun ItemEditorPane(
 
     val tasksById = remember(state.items) { state.items.filterIsInstance<Task>().associateBy { it.id } }
     val childrenByParent = remember(tasksById) { TaskTreeRules.childrenMap(tasksById.values) }
-    val itemAttachments = remember(state.attachments, item.id) { state.attachments.filter { it.itemId == item.id } }
+    val allItemAttachments = remember(state.attachments, item.id) { state.attachments.filter { it.itemId == item.id } }
+    val generalAttachments = remember(allItemAttachments) { allItemAttachments.filter { it.fieldId == null } }
     val wsFields = remember(state.customFields, workspaceId, item.type) {
         state.customFields.filter { it.workspaceId == workspaceId && item.type in it.appliesTo }
     }
@@ -285,6 +311,16 @@ fun ItemEditorPane(
         }
     }
 
+    fun openAttachment(att: Attachment) {
+        when (val src = att.source) {
+            is AttachmentSource.Link -> {
+                runCatching { uriHandler.openUri(src.url) }
+                    .onFailure { onAttachmentError("Could not open link: ${src.url}") }
+            }
+            is AttachmentSource.StoredFile -> onOpenStoredAttachment(att)
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -311,7 +347,7 @@ fun ItemEditorPane(
             Button(onClick = { onSave(buildUpdatedItem()) }, modifier = Modifier.testTag("editor_save_button")) {
                 Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Save")
+                Text("Save", maxLines = 1, softWrap = false)
             }
         }
 
@@ -340,7 +376,7 @@ fun ItemEditorPane(
                 FilterChip(
                     selected = workspaceId == ws.id,
                     onClick = { workspaceId = ws.id },
-                    label = { Text(ws.name) },
+                    label = { Text(ws.name, maxLines = 1, softWrap = false) },
                 )
             }
         }
@@ -366,11 +402,12 @@ fun ItemEditorPane(
             )
             OutlinedButton(
                 onClick = {
-                    val t = newTagText.trim().lowercase()
+                    val t = newTagText.trim().lowercase().removePrefix("#")
                     if (t.isNotEmpty()) tags = tags + t
                     newTagText = ""
                 },
                 enabled = newTagText.isNotBlank(),
+                modifier = Modifier.height(48.dp),
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = "Add tag")
             }
@@ -395,7 +432,11 @@ fun ItemEditorPane(
                     Text("Status", style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Status.DefaultAvailableStatuses.forEach { st ->
-                            FilterChip(selected = status == st, onClick = { status = st }, label = { Text(st.name) })
+                            FilterChip(
+                                selected = status == st,
+                                onClick = { status = st },
+                                label = { Text(st.name, maxLines = 1, softWrap = false) },
+                            )
                         }
                     }
                 }
@@ -403,7 +444,11 @@ fun ItemEditorPane(
                 Text("Priority", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Priority.DefaultAvailablePriorities.forEach { p ->
-                        FilterChip(selected = priority == p, onClick = { priority = p }, label = { Text(p.name) })
+                        FilterChip(
+                            selected = priority == p,
+                            onClick = { priority = p },
+                            label = { Text(p.name, maxLines = 1, softWrap = false) },
+                        )
                     }
                 }
 
@@ -411,14 +456,14 @@ fun ItemEditorPane(
                     OutlinedTextField(
                         value = estimateText,
                         onValueChange = { estimateText = it.filter(Char::isDigit) },
-                        label = { Text("Estimate (min)") },
+                        label = { Text("Estimate (min)", maxLines = 1, softWrap = false) },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
                         value = minBlockText,
                         onValueChange = { minBlockText = it.filter(Char::isDigit) },
-                        label = { Text("Min block (min)") },
+                        label = { Text("Min block (min)", maxLines = 1, softWrap = false) },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
@@ -451,15 +496,34 @@ fun ItemEditorPane(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                // Parent task selector
+                // Parent task selector (untruncated with expand toggle)
+                val parentCandidates = tasksById.values.filter { it.id != item.id }
+                val shownParents = if (showAllParents) parentCandidates else parentCandidates.take(6)
                 Text("Parent Task", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = parentId == null, onClick = { parentId = null }, label = { Text("None") })
-                    tasksById.values.filter { it.id != item.id }.take(8).forEach { candidate ->
+                    FilterChip(
+                        selected = parentId == null,
+                        onClick = { parentId = null },
+                        label = { Text("None", maxLines = 1, softWrap = false) },
+                    )
+                    shownParents.forEach { candidate ->
                         FilterChip(
                             selected = parentId == candidate.id,
                             onClick = { parentId = candidate.id },
-                            label = { Text(candidate.title) },
+                            label = { Text(candidate.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        )
+                    }
+                    if (parentCandidates.size > 6) {
+                        FilterChip(
+                            selected = false,
+                            onClick = { showAllParents = !showAllParents },
+                            label = {
+                                Text(
+                                    if (showAllParents) "Show less" else "+${parentCandidates.size - 6} more",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            },
                         )
                     }
                 }
@@ -503,13 +567,23 @@ fun ItemEditorPane(
                     }
                 }
                 val otherTasks = tasksById.values.filter { c -> c.id != item.id && item.dependsOn.none { it.taskId == c.id } }
+                val shownDeps = if (showAllDeps) otherTasks else otherTasks.take(6)
                 if (otherTasks.isNotEmpty()) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        otherTasks.take(6).forEach { candidate ->
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        shownDeps.forEach { candidate ->
                             OutlinedButton(onClick = { onAddDependency(item.id, candidate.id) }) {
                                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text(candidate.title)
+                                Text(candidate.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        if (otherTasks.size > 6) {
+                            OutlinedButton(onClick = { showAllDeps = !showAllDeps }) {
+                                Text(
+                                    if (showAllDeps) "Show less" else "+${otherTasks.size - 6} more",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
                             }
                         }
                     }
@@ -599,7 +673,7 @@ fun ItemEditorPane(
                 FilterChip(
                     selected = isSelected,
                     onClick = { recurrence = Recurrence.fromPreset(preset, anchorDate, tz.id) },
-                    label = { Text(preset.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }) },
+                    label = { Text(preset.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }, maxLines = 1, softWrap = false) },
                 )
             }
         }
@@ -637,7 +711,7 @@ fun ItemEditorPane(
             )
         }
 
-        // Custom Fields
+        // Custom Fields (all 14 types)
         if (wsFields.isNotEmpty()) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Text("Custom Fields", style = MaterialTheme.typography.labelLarge)
@@ -658,22 +732,184 @@ fun ItemEditorPane(
                             mutableStateOf((current as? FieldValue.Number)?.scaledValue?.toString().orEmpty())
                         }
                         val err = current?.let { validateFieldValue(def, it) }
+                        val hint = when (def.type) {
+                            FieldType.MONEY -> "${def.currency} (scaled by 10^${def.decimals})"
+                            FieldType.RATING -> "0–${def.maxRating}"
+                            FieldType.PROGRESS -> "0–100%"
+                            else -> if (def.decimals > 0) "scaled by 10^${def.decimals}" else "whole number"
+                        }
                         OutlinedTextField(
                             value = text,
                             onValueChange = { raw ->
                                 text = raw.filter { it.isDigit() || it == '-' }
-                                text.toLongOrNull()?.let { n ->
-                                    customFieldsMap = customFieldsMap + (def.id to FieldValue.Number(n))
+                                if (text.isBlank()) {
+                                    customFieldsMap = customFieldsMap - def.id
+                                } else {
+                                    text.toLongOrNull()?.let { n ->
+                                        customFieldsMap = customFieldsMap + (def.id to FieldValue.Number(n))
+                                    }
                                 }
                             },
-                            label = { Text(def.name) },
+                            label = { Text("${def.name} ($hint)") },
                             isError = err != null,
                             supportingText = err?.let { { Text(it) } },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    else -> {
+                    FieldType.DATE -> {
+                        val existingDate = current as? FieldValue.Date
+                        var dateText by remember(item.id, def.id) {
+                            mutableStateOf(existingDate?.date?.toString().orEmpty())
+                        }
+                        var timeText by remember(item.id, def.id) {
+                            mutableStateOf(
+                                existingDate?.time?.let {
+                                    "${it.hour.toString().padStart(2, '0')}:${it.minute.toString().padStart(2, '0')}"
+                                }.orEmpty(),
+                            )
+                        }
+                        val parseError = dateText.isNotBlank() && runCatching { LocalDate.parse(dateText.trim()) }.isFailure
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(def.name, style = MaterialTheme.typography.bodyMedium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = dateText,
+                                    onValueChange = { raw ->
+                                        dateText = raw
+                                        if (raw.isBlank()) {
+                                            customFieldsMap = customFieldsMap - def.id
+                                        } else {
+                                            runCatching { LocalDate.parse(raw.trim()) }.getOrNull()?.let { ld ->
+                                                val lt = runCatching { LocalTime.parse(timeText.trim()) }.getOrNull()
+                                                customFieldsMap = customFieldsMap + (def.id to FieldValue.Date(ld, lt))
+                                            }
+                                        }
+                                    },
+                                    label = { Text("Date", maxLines = 1, softWrap = false) },
+                                    placeholder = { Text("YYYY-MM-DD", maxLines = 1, softWrap = false) },
+                                    isError = parseError,
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1.3f),
+                                )
+                                OutlinedTextField(
+                                    value = timeText,
+                                    onValueChange = { raw ->
+                                        timeText = raw
+                                        val ld = runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
+                                        if (ld != null) {
+                                            val lt = runCatching { LocalTime.parse(raw.trim()) }.getOrNull()
+                                            customFieldsMap = customFieldsMap + (def.id to FieldValue.Date(ld, lt))
+                                        }
+                                    },
+                                    label = { Text("Time (opt.)", maxLines = 1, softWrap = false) },
+                                    placeholder = { Text("HH:mm", maxLines = 1, softWrap = false) },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                    FieldType.DROPDOWN -> {
+                        val selectedOpt = (current as? FieldValue.SingleOption)?.optionId
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(def.name, style = MaterialTheme.typography.bodyMedium)
+                            if (def.options.isEmpty()) {
+                                Text(
+                                    "No options configured. Edit this field in Settings.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            } else {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    def.options.forEach { opt ->
+                                        FilterChip(
+                                            selected = selectedOpt == opt.id,
+                                            onClick = {
+                                                val next = if (selectedOpt == opt.id) null else opt.id
+                                                customFieldsMap = if (next == null) {
+                                                    customFieldsMap - def.id
+                                                } else {
+                                                    customFieldsMap + (def.id to FieldValue.SingleOption(next))
+                                                }
+                                            },
+                                            label = { Text(opt.label, maxLines = 1, softWrap = false) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    FieldType.LABELS -> {
+                        val selectedSet = (current as? FieldValue.MultiOption)?.optionIds.orEmpty()
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(def.name, style = MaterialTheme.typography.bodyMedium)
+                            if (def.options.isEmpty()) {
+                                Text(
+                                    "No label options configured. Edit this field in Settings.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            } else {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    def.options.forEach { opt ->
+                                        val active = opt.id in selectedSet
+                                        FilterChip(
+                                            selected = active,
+                                            onClick = {
+                                                val next = if (active) selectedSet - opt.id else selectedSet + opt.id
+                                                customFieldsMap = if (next.isEmpty()) {
+                                                    customFieldsMap - def.id
+                                                } else {
+                                                    customFieldsMap + (def.id to FieldValue.MultiOption(next))
+                                                }
+                                            },
+                                            label = { Text(opt.label, maxLines = 1, softWrap = false) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    FieldType.FILES -> {
+                        val fieldAttachments = allItemAttachments.filter { it.fieldId == def.id }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "${def.name} (${fieldAttachments.size})",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                OutlinedButton(
+                                    onClick = {
+                                        pendingFileFieldId = def.id
+                                        launchFilePicker()
+                                    },
+                                ) {
+                                    Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Attach file", maxLines = 1, softWrap = false)
+                                }
+                            }
+                            fieldAttachments.forEach { att ->
+                                AttachmentRowCard(
+                                    attachment = att,
+                                    onOpen = { openAttachment(att) },
+                                    onDelete = { onDeleteAttachment(att.id) },
+                                )
+                            }
+                        }
+                    }
+                    FieldType.TEXT, FieldType.LONG_TEXT, FieldType.WEBSITE, FieldType.EMAIL, FieldType.PHONE -> {
                         var text by remember(item.id, def.id) {
                             mutableStateOf((current as? FieldValue.Text)?.value.orEmpty())
                         }
@@ -682,7 +918,11 @@ fun ItemEditorPane(
                             value = text,
                             onValueChange = { raw ->
                                 text = raw
-                                customFieldsMap = customFieldsMap + (def.id to FieldValue.Text(raw))
+                                customFieldsMap = if (raw.isEmpty()) {
+                                    customFieldsMap - def.id
+                                } else {
+                                    customFieldsMap + (def.id to FieldValue.Text(raw))
+                                }
                             },
                             label = { Text(def.name) },
                             isError = err != null,
@@ -695,42 +935,37 @@ fun ItemEditorPane(
             }
         }
 
-        // Attachments
+        // General Attachments
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Icon(Icons.Rounded.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text("Attachments (${itemAttachments.size})", style = MaterialTheme.typography.labelLarge)
-        }
-        itemAttachments.forEach { att ->
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
+            Text(
+                text = "Attachments (${generalAttachments.size})",
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedButton(
+                onClick = {
+                    pendingFileFieldId = null
+                    launchFilePicker()
+                },
+                modifier = Modifier.testTag("editor_attach_file_button"),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = if (att.source is AttachmentSource.Link) Icons.Rounded.Link else Icons.Rounded.AttachFile,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(att.name, style = MaterialTheme.typography.bodyMedium)
-                        val detail = when (val src = att.source) {
-                            is AttachmentSource.Link -> src.url
-                            is AttachmentSource.StoredFile -> "${src.size / 1024} KB • ${src.mime}"
-                        }
-                        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    IconButton(onClick = { onDeleteAttachment(att.id) }) {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove attachment", modifier = Modifier.size(18.dp))
-                    }
-                }
+                Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Add file", maxLines = 1, softWrap = false)
             }
+        }
+        generalAttachments.forEach { att ->
+            AttachmentRowCard(
+                attachment = att,
+                onOpen = { openAttachment(att) },
+                onDelete = { onDeleteAttachment(att.id) },
+            )
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
@@ -754,7 +989,7 @@ fun ItemEditorPane(
                 )
                 OutlinedButton(
                     onClick = {
-                        onAddLinkAttachment(item.id, linkName, linkUrl)
+                        onAddLinkAttachment(item.id, linkName, linkUrl, null)
                         linkName = ""
                         linkUrl = ""
                     },
@@ -766,5 +1001,57 @@ fun ItemEditorPane(
             }
         }
         Spacer(Modifier.height(32.dp))
+    }
+}
+
+@Composable
+private fun AttachmentRowCard(
+    attachment: Attachment,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = if (attachment.source is AttachmentSource.Link) Icons.Rounded.Link else Icons.Rounded.AttachFile,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = attachment.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val detail = when (val src = attachment.source) {
+                    is AttachmentSource.Link -> src.url
+                    is AttachmentSource.StoredFile -> "${(src.size / 1024L).coerceAtLeast(1L)} KB • ${src.mime}"
+                }
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(onClick = onOpen) {
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open attachment", modifier = Modifier.size(18.dp))
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove attachment", modifier = Modifier.size(18.dp))
+            }
+        }
     }
 }

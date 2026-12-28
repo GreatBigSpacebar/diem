@@ -25,9 +25,11 @@ import core.diem.lib.model.Dependency
 import core.diem.lib.model.EditScope
 import core.diem.lib.model.Event
 import core.diem.lib.model.FieldId
+import core.diem.lib.model.FieldOption
 import core.diem.lib.model.FieldType
 import core.diem.lib.model.FieldValue
 import core.diem.lib.model.FileSaveResult
+import core.diem.lib.model.validateFieldValue
 import core.diem.lib.model.FileStore
 import core.diem.lib.model.Filter
 import core.diem.lib.model.GroupBy
@@ -300,6 +302,10 @@ class DiemStateController(
         _state.value = _state.value.copy(toastMessage = message)
     }
 
+    fun showToast(message: String) {
+        toast(message)
+    }
+
     // --- Workspaces & Views ---
 
     fun createWorkspace(name: String, colorHex: Long) {
@@ -316,6 +322,18 @@ class DiemStateController(
             workspaceRepo.upsert(ws)
             navigate(DiemNavTarget.WorkspaceView(id))
             toast("Created workspace '$trimmed'")
+        }
+    }
+
+    fun updateWorkspace(workspace: Workspace) {
+        val trimmed = workspace.name.trim()
+        if (trimmed.isEmpty()) {
+            toast("Workspace name cannot be empty.")
+            return
+        }
+        scope.launch {
+            workspaceRepo.upsert(workspace.copy(name = trimmed))
+            toast("Updated workspace '$trimmed'")
         }
     }
 
@@ -340,11 +358,37 @@ class DiemStateController(
             val view = SavedView(id = id, workspaceId = workspaceId, name = trimmed, kind = kind)
             viewRepo.upsert(view)
             navigate(DiemNavTarget.WorkspaceView(workspaceId, id))
+            toast("Created view '$trimmed'")
         }
     }
 
+    fun renameView(viewId: ViewId, newName: String) {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return
+        val existing = _state.value.views.firstOrNull { it.id == viewId } ?: return
+        scope.launch { viewRepo.upsert(existing.copy(name = trimmed)) }
+    }
+
     fun deleteView(viewId: ViewId) {
-        scope.launch { viewRepo.delete(viewId) }
+        val existing = _state.value.views.firstOrNull { it.id == viewId } ?: return
+        val wsId = existing.workspaceId
+        if (wsId != null) {
+            val siblings = _state.value.viewsForWorkspace(wsId)
+            if (siblings.size <= 1) {
+                toast("A workspace must keep at least one view.")
+                return
+            }
+            val fallback = siblings.firstOrNull { it.id != viewId }
+            scope.launch {
+                viewRepo.delete(viewId)
+                val nav = _state.value.navTarget
+                if (nav is DiemNavTarget.WorkspaceView && nav.viewId == viewId && fallback != null) {
+                    navigate(DiemNavTarget.WorkspaceView(wsId, fallback.id))
+                }
+            }
+        } else {
+            scope.launch { viewRepo.delete(viewId) }
+        }
     }
 
     // --- Item CRUD & Commands ---
@@ -445,6 +489,18 @@ class DiemStateController(
             }
             if (updated.recurrence != null && updated.startsAt == null) {
                 toast("A repeating task requires a start date.")
+                return
+            }
+        }
+
+        // Validate custom field values defined for this item's workspace and type
+        val fieldDefs = _state.value.customFields.associateBy { it.id }
+        for ((fieldId, value) in updated.fields) {
+            val def = fieldDefs[fieldId] ?: continue
+            if (def.workspaceId != updated.workspaceId || updated.type !in def.appliesTo) continue
+            val err = validateFieldValue(def, value)
+            if (err != null) {
+                toast("${def.name}: $err")
                 return
             }
         }
@@ -695,6 +751,8 @@ class DiemStateController(
         appliesTo: Set<ItemType>,
         currency: String = "USD",
         decimals: Int = 2,
+        maxRating: Int = 5,
+        options: List<FieldOption> = emptyList(),
     ) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
@@ -707,11 +765,34 @@ class DiemStateController(
                     name = trimmed,
                     type = type,
                     appliesTo = appliesTo.ifEmpty { setOf(ItemType.TASK) },
-                    currency = currency,
-                    decimals = if (type == FieldType.MONEY) decimals else 0,
+                    currency = currency.trim().ifEmpty { "USD" }.uppercase(),
+                    decimals = when (type) {
+                        FieldType.MONEY -> decimals.coerceIn(0, 4)
+                        FieldType.NUMBER -> decimals.coerceIn(0, 6)
+                        else -> 0
+                    },
+                    maxRating = maxRating.coerceIn(1, 10),
+                    options = options,
                 ),
             )
             toast("Added custom field '$trimmed'")
+        }
+    }
+
+    fun updateCustomField(field: CustomFieldDefinition) {
+        val trimmed = field.name.trim()
+        if (trimmed.isEmpty()) {
+            toast("Field name cannot be empty.")
+            return
+        }
+        scope.launch {
+            runCatching {
+                fieldRepo.upsert(field.copy(name = trimmed))
+            }.onSuccess {
+                toast("Updated field '$trimmed'")
+            }.onFailure { err ->
+                toast(err.message ?: "Could not update field.")
+            }
         }
     }
 
@@ -722,6 +803,11 @@ class DiemStateController(
     fun addLinkAttachment(itemId: ItemId, name: String, url: String, fieldId: FieldId? = null) {
         val cleanUrl = url.trim()
         if (cleanUrl.isEmpty()) return
+        val normalizedUrl = if (cleanUrl.startsWith("http://") || cleanUrl.startsWith("https://")) {
+            cleanUrl
+        } else {
+            "https://$cleanUrl"
+        }
         scope.launch {
             val id = itemRepo.nextId("att")
             attachmentRepo.add(
@@ -730,10 +816,14 @@ class DiemStateController(
                     itemId = itemId,
                     fieldId = fieldId,
                     name = name.trim().ifEmpty { cleanUrl },
-                    source = AttachmentSource.Link(cleanUrl),
+                    source = AttachmentSource.Link(normalizedUrl),
                     addedAt = Clock.System.now(),
                 ),
             )
+            if (fieldId != null) {
+                appendAttachmentToFilesField(itemId, fieldId, id)
+            }
+            toast("Link attached")
         }
     }
 
@@ -758,11 +848,39 @@ class DiemStateController(
                             addedAt = Clock.System.now(),
                         ),
                     )
+                    if (fieldId != null) {
+                        appendAttachmentToFilesField(itemId, fieldId, id)
+                    }
+                    toast("Attached '$name'")
                 }
                 is FileSaveResult.TooLarge -> toast("File exceeds 25 MB limit.")
                 is FileSaveResult.QuotaExceeded -> toast(res.message)
                 is FileSaveResult.Failed -> toast(res.message)
             }
+        }
+    }
+
+    private suspend fun appendAttachmentToFilesField(
+        itemId: ItemId,
+        fieldId: FieldId,
+        attachmentId: AttachmentId,
+    ) {
+        val item = _state.value.items.firstOrNull { it.id == itemId } ?: return
+        val existing = (item.fields[fieldId] as? FieldValue.Files)?.attachmentIds.orEmpty()
+        val nextFields = item.fields + (fieldId to FieldValue.Files(existing + attachmentId))
+        val updated = when (item) {
+            is Task -> item.copy(fields = nextFields)
+            is Event -> item.copy(fields = nextFields)
+            is Window -> item.copy(fields = nextFields)
+        }
+        itemRepo.upsert(updated)
+    }
+
+    fun openStoredAttachment(attachment: Attachment) {
+        val file = attachment.source as? AttachmentSource.StoredFile ?: return
+        scope.launch {
+            fileStore.openExternally(file.hash, attachment.name, file.mime)
+                .onFailure { err -> toast(err.message ?: "Could not open attachment.") }
         }
     }
 

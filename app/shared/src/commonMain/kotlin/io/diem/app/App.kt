@@ -31,9 +31,12 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DynamicFeed
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TableRows
 import androidx.compose.material.icons.rounded.Tag
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -67,11 +70,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import core.diem.lib.entities.Status
+import core.diem.lib.model.CustomFieldDefinition
 import core.diem.lib.model.ItemType
 import core.diem.lib.model.SavedView
 import core.diem.lib.model.SchedulerPreset
 import core.diem.lib.model.ViewKind
 import core.diem.lib.model.Window
+import core.diem.lib.model.Workspace
 import io.diem.app.state.DiemNavTarget
 import io.diem.app.state.DiemStateController
 import io.diem.app.theme.DiemTheme
@@ -82,6 +87,7 @@ import io.diem.app.ui.components.FilterBuilderDialog
 import io.diem.app.ui.components.PresetEditorDialog
 import io.diem.app.ui.components.RecurrenceScopeDialog
 import io.diem.app.ui.components.ReschedulePromptDialog
+import io.diem.app.ui.components.SavedViewDialog
 import io.diem.app.ui.components.WorkspaceCreatorDialog
 import io.diem.app.ui.screens.CalendarScreen
 import io.diem.app.ui.screens.FeedScreen
@@ -119,10 +125,14 @@ fun DiemApp() {
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showWorkspaceDialog by remember { mutableStateOf(false) }
+    var editingWorkspace by remember { mutableStateOf<Workspace?>(null) }
     var showCustomFieldDialog by remember { mutableStateOf(false) }
+    var editingCustomField by remember { mutableStateOf<CustomFieldDefinition?>(null) }
     var editingPreset by remember { mutableStateOf<Pair<Boolean, SchedulerPreset?>?>(null) }
     var filterDialogTarget by remember { mutableStateOf<SavedView?>(null) }
     var windowRuleTarget by remember { mutableStateOf<Window?>(null) }
+    var newViewWorkspaceId by remember { mutableStateOf<String?>(null) }
+    var renamingView by remember { mutableStateOf<SavedView?>(null) }
 
     LaunchedEffect(state.toastMessage) {
         val msg = state.toastMessage ?: return@LaunchedEffect
@@ -189,7 +199,11 @@ fun DiemApp() {
                                     onOpenFilterDialog = { filterDialogTarget = it },
                                     onOpenPresetEditor = { editingPreset = true to it },
                                     onNewCustomField = { showCustomFieldDialog = true },
+                                    onEditCustomField = { editingCustomField = it },
                                     onNewWorkspace = { showWorkspaceDialog = true },
+                                    onEditWorkspace = { editingWorkspace = it },
+                                    onNewSavedView = { newViewWorkspaceId = it },
+                                    onRenameSavedView = { renamingView = it },
                                 )
                             }
 
@@ -207,8 +221,15 @@ fun DiemApp() {
                                     onRemoveDependency = controller::removeDependency,
                                     onToggleReleaseOnCancel = controller::toggleDependencyReleaseOnCancel,
                                     onToggleInheritDeadline = controller::toggleDependencyInheritDeadline,
-                                    onAddLinkAttachment = { id, name, url -> controller.addLinkAttachment(id, name, url) },
+                                    onAddLinkAttachment = { id, name, url, fieldId ->
+                                        controller.addLinkAttachment(id, name, url, fieldId)
+                                    },
+                                    onAddStoredFileAttachment = { id, name, bytes, mime, fieldId ->
+                                        controller.addStoredFileAttachment(id, name, bytes, mime, fieldId)
+                                    },
+                                    onOpenStoredAttachment = controller::openStoredAttachment,
                                     onDeleteAttachment = controller::deleteAttachment,
+                                    onAttachmentError = controller::showToast,
                                     onOpenWindowRuleBuilder = { windowRuleTarget = it },
                                     modifier = Modifier.width(380.dp).fillMaxHeight(),
                                 )
@@ -228,8 +249,15 @@ fun DiemApp() {
                                 onRemoveDependency = controller::removeDependency,
                                 onToggleReleaseOnCancel = controller::toggleDependencyReleaseOnCancel,
                                 onToggleInheritDeadline = controller::toggleDependencyInheritDeadline,
-                                onAddLinkAttachment = { id, name, url -> controller.addLinkAttachment(id, name, url) },
+                                onAddLinkAttachment = { id, name, url, fieldId ->
+                                    controller.addLinkAttachment(id, name, url, fieldId)
+                                },
+                                onAddStoredFileAttachment = { id, name, bytes, mime, fieldId ->
+                                    controller.addStoredFileAttachment(id, name, bytes, mime, fieldId)
+                                },
+                                onOpenStoredAttachment = controller::openStoredAttachment,
                                 onDeleteAttachment = controller::deleteAttachment,
+                                onAttachmentError = controller::showToast,
                                 onOpenWindowRuleBuilder = { windowRuleTarget = it },
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
                             )
@@ -242,7 +270,11 @@ fun DiemApp() {
                                     onOpenFilterDialog = { filterDialogTarget = it },
                                     onOpenPresetEditor = { editingPreset = true to it },
                                     onNewCustomField = { showCustomFieldDialog = true },
+                                    onEditCustomField = { editingCustomField = it },
                                     onNewWorkspace = { showWorkspaceDialog = true },
+                                    onEditWorkspace = { editingWorkspace = it },
+                                    onNewSavedView = { newViewWorkspaceId = it },
+                                    onRenameSavedView = { renamingView = it },
                                 )
                             }
                             NavigationBar(
@@ -309,16 +341,70 @@ fun DiemApp() {
                 onDismiss = { showWorkspaceDialog = false },
             )
         }
+        editingWorkspace?.let { ws ->
+            WorkspaceCreatorDialog(
+                initial = ws,
+                onCreate = { name, color ->
+                    controller.updateWorkspace(ws.copy(name = name, colorHex = color))
+                    editingWorkspace = null
+                },
+                onDismiss = { editingWorkspace = null },
+            )
+        }
         if (showCustomFieldDialog) {
             val defaultWs = state.activeWorkspaceId ?: state.workspaces.firstOrNull()?.id ?: "ws_personal"
             CustomFieldCreatorDialog(
                 workspaces = state.workspaces,
                 defaultWorkspaceId = defaultWs,
-                onCreate = { wsId, name, type, applies ->
-                    controller.createCustomField(wsId, name, type, applies)
+                onCreate = { wsId, name, type, applies, currency, decimals, maxRating, options ->
+                    controller.createCustomField(wsId, name, type, applies, currency, decimals, maxRating, options)
                     showCustomFieldDialog = false
                 },
                 onDismiss = { showCustomFieldDialog = false },
+            )
+        }
+        editingCustomField?.let { existingField ->
+            CustomFieldCreatorDialog(
+                workspaces = state.workspaces,
+                defaultWorkspaceId = existingField.workspaceId,
+                initial = existingField,
+                onCreate = { _, name, _, applies, currency, decimals, maxRating, options ->
+                    controller.updateCustomField(
+                        existingField.copy(
+                            name = name,
+                            appliesTo = applies,
+                            currency = currency,
+                            decimals = decimals,
+                            maxRating = maxRating,
+                            options = options,
+                        ),
+                    )
+                    editingCustomField = null
+                },
+                onDismiss = { editingCustomField = null },
+            )
+        }
+        newViewWorkspaceId?.let { wsId ->
+            SavedViewDialog(
+                title = "New Saved View",
+                allowKindPicker = true,
+                onConfirm = { name, kind ->
+                    controller.createSavedView(wsId, name, kind)
+                    newViewWorkspaceId = null
+                },
+                onDismiss = { newViewWorkspaceId = null },
+            )
+        }
+        renamingView?.let { targetView ->
+            SavedViewDialog(
+                title = "Rename View",
+                initialName = targetView.name,
+                allowKindPicker = false,
+                onConfirm = { name, _ ->
+                    controller.renameView(targetView.id, name)
+                    renamingView = null
+                },
+                onDismiss = { renamingView = null },
             )
         }
         editingPreset?.let { (_, existing) ->
@@ -337,6 +423,7 @@ fun DiemApp() {
                 title = "Filter view: ${view.name}",
                 initialFilter = view.filter,
                 workspaces = state.workspaces,
+                items = state.items,
                 onApply = { filter ->
                     controller.updateView(view.copy(filter = filter))
                     filterDialogTarget = null
@@ -349,6 +436,7 @@ fun DiemApp() {
                 title = "Window rule: ${window.title}",
                 initialFilter = window.rule,
                 workspaces = state.workspaces,
+                items = state.items,
                 onApply = { filter ->
                     controller.saveItem(window.copy(rule = filter))
                     windowRuleTarget = null
@@ -512,7 +600,11 @@ private fun MainCanvas(
     onOpenFilterDialog: (SavedView) -> Unit,
     onOpenPresetEditor: (SchedulerPreset?) -> Unit,
     onNewCustomField: () -> Unit,
+    onEditCustomField: (CustomFieldDefinition) -> Unit,
     onNewWorkspace: () -> Unit,
+    onEditWorkspace: (Workspace) -> Unit,
+    onNewSavedView: (String) -> Unit,
+    onRenameSavedView: (SavedView) -> Unit,
 ) {
     when (val nav = state.navTarget) {
         DiemNavTarget.GlobalCalendar -> CalendarScreen(
@@ -544,6 +636,7 @@ private fun MainCanvas(
         is DiemNavTarget.WorkspaceView -> {
             val wsViews = state.viewsForWorkspace(nav.workspaceId)
             val activeView = state.currentView() ?: wsViews.firstOrNull()
+            var showViewMenu by remember { mutableStateOf(false) }
             Column(modifier = Modifier.fillMaxSize()) {
                 if (isCompact && state.workspaces.isNotEmpty()) {
                     Row(
@@ -583,20 +676,58 @@ private fun MainCanvas(
                 }
                 if (wsViews.isNotEmpty() && activeView != null) {
                     val selectedIndex = wsViews.indexOfFirst { it.id == activeView.id }.coerceAtLeast(0)
-                    PrimaryTabRow(selectedTabIndex = selectedIndex) {
-                        wsViews.forEach { v ->
-                            Tab(
-                                selected = v.id == activeView.id,
-                                onClick = { controller.navigate(DiemNavTarget.WorkspaceView(nav.workspaceId, v.id)) },
-                                text = {
-                                    Text(
-                                        text = v.name,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis,
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PrimaryTabRow(
+                            selectedTabIndex = selectedIndex,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            wsViews.forEach { v ->
+                                Tab(
+                                    selected = v.id == activeView.id,
+                                    onClick = { controller.navigate(DiemNavTarget.WorkspaceView(nav.workspaceId, v.id)) },
+                                    text = {
+                                        Text(
+                                            text = v.name,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        Box {
+                            IconButton(onClick = { showViewMenu = true }) {
+                                Icon(Icons.Rounded.MoreVert, contentDescription = "Manage views")
+                            }
+                            DropdownMenu(expanded = showViewMenu, onDismissRequest = { showViewMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("New saved view") },
+                                    onClick = {
+                                        showViewMenu = false
+                                        onNewSavedView(nav.workspaceId)
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Rename '${activeView.name}'") },
+                                    onClick = {
+                                        showViewMenu = false
+                                        onRenameSavedView(activeView)
+                                    },
+                                )
+                                if (wsViews.size > 1) {
+                                    DropdownMenuItem(
+                                        text = { Text("Delete '${activeView.name}'") },
+                                        onClick = {
+                                            showViewMenu = false
+                                            controller.deleteView(activeView.id)
+                                        },
                                     )
-                                },
-                            )
+                                }
+                            }
                         }
                     }
                     when (activeView.kind) {
@@ -661,8 +792,10 @@ private fun MainCanvas(
             onEditPreset = onOpenPresetEditor,
             onDeletePreset = controller::deletePreset,
             onNewCustomField = onNewCustomField,
+            onEditCustomField = onEditCustomField,
             onDeleteCustomField = controller::deleteCustomField,
             onNewWorkspace = onNewWorkspace,
+            onEditWorkspace = onEditWorkspace,
             onDeleteWorkspace = controller::deleteWorkspace,
         )
     }

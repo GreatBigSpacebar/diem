@@ -39,7 +39,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import core.diem.lib.model.AppSettings
 import core.diem.lib.model.AutoPolicy
+import core.diem.lib.model.CustomFieldDefinition
 import core.diem.lib.model.SchedulerPreset
+import core.diem.lib.model.Workspace
 import io.diem.app.state.DiemUiState
 import io.diem.app.ui.components.DiemTagChip
 import io.diem.app.ui.components.TagActionKind
@@ -122,8 +124,10 @@ fun SettingsScreen(
     onEditPreset: (SchedulerPreset?) -> Unit,
     onDeletePreset: (String) -> Unit,
     onNewCustomField: () -> Unit,
+    onEditCustomField: (CustomFieldDefinition) -> Unit,
     onDeleteCustomField: (String) -> Unit,
     onNewWorkspace: () -> Unit,
+    onEditWorkspace: (Workspace) -> Unit,
     onDeleteWorkspace: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -232,6 +236,9 @@ fun SettingsScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                            OutlinedButton(onClick = { onEditCustomField(field) }) {
+                                Text("Edit", maxLines = 1, softWrap = false)
+                            }
                             IconButton(onClick = { onDeleteCustomField(field.id) }) {
                                 Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete field", modifier = Modifier.size(18.dp))
                             }
@@ -256,8 +263,11 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).padding(end = 6.dp),
                         )
+                        OutlinedButton(onClick = { onEditWorkspace(ws) }) {
+                            Text("Edit", maxLines = 1, softWrap = false)
+                        }
                         if (state.workspaces.size > 1) {
                             IconButton(onClick = { onDeleteWorkspace(ws.id) }) {
                                 Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete workspace", modifier = Modifier.size(18.dp))

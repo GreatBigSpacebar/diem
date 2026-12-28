@@ -5,6 +5,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +26,7 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Search
@@ -57,6 +60,7 @@ import core.diem.lib.domain.CellValue
 import core.diem.lib.domain.TableEngine
 import core.diem.lib.domain.TableRow
 import core.diem.lib.model.ColumnId
+import core.diem.lib.model.Filter
 import core.diem.lib.model.GroupBy
 import core.diem.lib.model.ItemId
 import core.diem.lib.model.ItemType
@@ -72,6 +76,7 @@ import io.diem.app.ui.components.PriorityIndicatorCircle
 import io.diem.app.ui.components.StatusPill
 import io.diem.app.ui.components.iconVector
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TableScreen(
     state: DiemUiState,
@@ -273,6 +278,53 @@ fun TableScreen(
                             },
                         )
                     }
+                }
+            }
+        }
+
+        // Active filter & sort summary strip
+        val hasActiveFilter = view.filter != Filter.All
+        val activeSort = view.sort
+        if (hasActiveFilter || activeSort != null) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (hasActiveFilter) {
+                    FilterChip(
+                        selected = true,
+                        onClick = { onUpdateView(view.copy(filter = Filter.All)) },
+                        label = {
+                            Text(
+                                text = "Filter: ${view.filter.summary(ctx.workspaceNames, ctx.itemTitles)}",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        trailingIcon = {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear filter", modifier = Modifier.size(14.dp))
+                        },
+                    )
+                }
+                if (activeSort != null) {
+                    val colLabel = TableEngine.columnLabel(activeSort.columnId, ctx.fieldsById)
+                    val dir = if (activeSort.ascending) "↑" else "↓"
+                    FilterChip(
+                        selected = false,
+                        onClick = { onUpdateView(view.copy(sort = null)) },
+                        label = {
+                            Text(
+                                text = "Sort: $colLabel $dir",
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        },
+                        trailingIcon = {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear sort", modifier = Modifier.size(14.dp))
+                        },
+                    )
                 }
             }
         }
