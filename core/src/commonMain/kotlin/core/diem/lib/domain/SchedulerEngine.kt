@@ -44,6 +44,7 @@ data class ExpandedWindowInstance(
     val window: Window,
     val start: Instant,
     val end: Instant,
+    val originalDate: LocalDate = LocalDate(1970, 1, 1),
 )
 
 data class ExpandedEventInstance(
@@ -110,7 +111,7 @@ object SchedulerEngine {
                 exceptions = exceptionsBySeries[window.id].orEmpty(),
             ).map { span ->
                 val (s, e) = span.time.toTimedBounds(tz)
-                ExpandedWindowInstance(window, s, e)
+                ExpandedWindowInstance(window, s, e, span.originalDate)
             }
         }
 

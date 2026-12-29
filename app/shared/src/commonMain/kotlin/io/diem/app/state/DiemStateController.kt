@@ -73,6 +73,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atTime
 import kotlinx.datetime.plus
@@ -115,6 +116,7 @@ data class DiemUiState(
     val toastMessage: String? = null,
     val navTarget: DiemNavTarget = DiemNavTarget.GlobalFeed,
     val selectedItemId: ItemId? = null,
+    val selectedOccurrenceDate: LocalDate? = null,
     val expandedTaskIds: Set<ItemId> = emptySet(),
     val searchQuery: String = "",
     val calendarDate: LocalDate = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date,
@@ -266,8 +268,11 @@ class DiemStateController(
         _state.value = _state.value.copy(navTarget = target)
     }
 
-    fun selectItem(id: ItemId?) {
-        _state.value = _state.value.copy(selectedItemId = id)
+    fun selectItem(id: ItemId?, occurrenceDate: LocalDate? = null) {
+        _state.value = _state.value.copy(
+            selectedItemId = id,
+            selectedOccurrenceDate = if (id != null) occurrenceDate else null,
+        )
     }
 
     fun toggleTaskExpanded(id: ItemId) {
@@ -396,12 +401,19 @@ class DiemStateController(
 
     // --- Item CRUD & Commands ---
 
-    fun createTask(workspaceId: WorkspaceId, title: String, parentId: ItemId? = null) {
-        val trimmed = title.trim()
-        if (trimmed.isEmpty()) return
+    fun createTask(
+        workspaceId: WorkspaceId,
+        title: String,
+        parentId: ItemId? = null,
+        pinStart: Instant? = null,
+        estimateMinutes: Int? = null,
+        openEditor: Boolean = true,
+    ) {
+        val trimmed = title.trim().ifEmpty { "Untitled Task" }
         scope.launch {
             val id = itemRepo.nextId("task")
             val order = _state.value.items.size.toLong() + 1L
+            val estMins = (estimateMinutes ?: _state.value.settings.defaultEstimateMinutes).coerceAtLeast(15)
             val task = Task(
                 id = id,
                 workspaceId = workspaceId,
@@ -409,65 +421,121 @@ class DiemStateController(
                 parentId = parentId,
                 status = Status.Active,
                 priority = Priority.DEFAULT,
-                estimate = _state.value.settings.defaultEstimateMinutes.minutes,
+                estimate = estMins.minutes,
                 createdAtOrder = order,
             )
             itemRepo.upsert(task)
+            if (pinStart != null) {
+                val blkId = itemRepo.nextId("blk")
+                blockRepo.upsert(
+                    Block(
+                        id = blkId,
+                        taskId = id,
+                        start = pinStart,
+                        end = pinStart + estMins.minutes,
+                        pinned = true,
+                    ),
+                )
+            }
             if (parentId != null) {
                 _state.value = _state.value.copy(expandedTaskIds = _state.value.expandedTaskIds + parentId)
             }
-            selectItem(id)
+            if (openEditor) selectItem(id)
         }
     }
 
-    fun createEvent(workspaceId: WorkspaceId, title: String, isFree: Boolean = false) {
-        val trimmed = title.trim()
-        if (trimmed.isEmpty()) return
+    fun createEvent(
+        workspaceId: WorkspaceId,
+        title: String,
+        isFree: Boolean = false,
+        startDate: LocalDate? = null,
+        startTime: LocalTime? = null,
+        durationMinutes: Int = 60,
+        isAllDay: Boolean = false,
+        openEditor: Boolean = true,
+    ) {
+        val trimmed = title.trim().ifEmpty { "Untitled Event" }
         scope.launch {
             val id = itemRepo.nextId("event")
-            val now = roundUpHour(Clock.System.now())
+            val tz = _state.value.timeZone
+            val timeSpan = when {
+                isAllDay -> {
+                    val d = startDate ?: _state.value.calendarDate
+                    TimeSpan.AllDay(d, d)
+                }
+                startDate != null && startTime != null -> {
+                    TimeSpan.LocalTimed(
+                        anchorDate = startDate,
+                        startTime = startTime,
+                        duration = durationMinutes.coerceAtLeast(15).minutes,
+                        timeZoneId = tz.id,
+                    )
+                }
+                else -> {
+                    val now = roundUpHour(Clock.System.now())
+                    val targetDate = startDate ?: now.toLocalDateTime(tz).date
+                    val targetTime = startTime ?: now.toLocalDateTime(tz).time
+                    TimeSpan.LocalTimed(
+                        anchorDate = targetDate,
+                        startTime = targetTime,
+                        duration = durationMinutes.coerceAtLeast(15).minutes,
+                        timeZoneId = tz.id,
+                    )
+                }
+            }
             val event = Event(
                 id = id,
                 workspaceId = workspaceId,
                 title = trimmed,
-                time = TimeSpan.Timed(now, now + 1.hours, timeZoneId = _state.value.timeZone.id),
+                time = timeSpan,
                 isFree = isFree,
                 createdAtOrder = _state.value.items.size.toLong() + 1L,
             )
             itemRepo.upsert(event)
             markScheduleOutOfDate()
-            selectItem(id)
+            if (openEditor) selectItem(id)
         }
     }
 
-    fun createWindow(workspaceId: WorkspaceId, title: String, strength: Strength = Strength.REQUIRED) {
-        val trimmed = title.trim()
-        if (trimmed.isEmpty()) return
+    fun createWindow(
+        workspaceId: WorkspaceId,
+        title: String,
+        strength: Strength = Strength.REQUIRED,
+        anchorDate: LocalDate? = null,
+        startTime: LocalTime = LocalTime(9, 0),
+        durationMinutes: Int = 480,
+        repeating: Boolean = true,
+        openEditor: Boolean = true,
+    ) {
+        val trimmed = title.trim().ifEmpty { "Untitled Window" }
         scope.launch {
             val id = itemRepo.nextId("window")
-            val today = _state.value.calendarDate
+            val targetDate = anchorDate ?: _state.value.calendarDate
+            val tzId = _state.value.timeZone.id
             val window = Window(
                 id = id,
                 workspaceId = workspaceId,
                 title = trimmed,
                 time = TimeSpan.LocalTimed(
-                    anchorDate = today,
-                    startTime = kotlinx.datetime.LocalTime(9, 0),
-                    duration = 8.hours,
-                    timeZoneId = _state.value.timeZone.id,
+                    anchorDate = targetDate,
+                    startTime = startTime,
+                    duration = durationMinutes.coerceAtLeast(15).minutes,
+                    timeZoneId = tzId,
                 ),
-                recurrence = Recurrence.fromPreset(
-                    core.diem.lib.model.RecurrencePreset.EVERY_WEEKDAY,
-                    today,
-                    _state.value.timeZone.id,
-                ),
+                recurrence = if (repeating) {
+                    Recurrence.fromPreset(
+                        core.diem.lib.model.RecurrencePreset.EVERY_WEEKDAY,
+                        targetDate,
+                        tzId,
+                    )
+                } else null,
                 rule = Filter.InWorkspace(workspaceId),
                 strength = strength,
                 createdAtOrder = _state.value.items.size.toLong() + 1L,
             )
             itemRepo.upsert(window)
             markScheduleOutOfDate()
-            selectItem(id)
+            if (openEditor) selectItem(id)
         }
     }
 
@@ -1001,13 +1069,30 @@ class DiemStateController(
         }
     }
 
+    fun updateBlock(blockId: String, start: Instant, durationMinutes: Int, pinned: Boolean) {
+        val blk = _state.value.blocks.firstOrNull { it.id == blockId } ?: return
+        scope.launch {
+            blockRepo.upsert(
+                blk.copy(
+                    start = start,
+                    end = start + durationMinutes.coerceAtLeast(15).minutes,
+                    pinned = pinned,
+                ),
+            )
+            toast("Updated block")
+        }
+    }
+
     fun toggleBlockPinned(blockId: String) {
         val blk = _state.value.blocks.firstOrNull { it.id == blockId } ?: return
         scope.launch { blockRepo.upsert(blk.copy(pinned = !blk.pinned)) }
     }
 
     fun deleteBlock(blockId: String) {
-        scope.launch { blockRepo.delete(blockId) }
+        scope.launch {
+            blockRepo.delete(blockId)
+            toast("Removed block")
+        }
     }
 
     private fun markScheduleOutOfDate() {

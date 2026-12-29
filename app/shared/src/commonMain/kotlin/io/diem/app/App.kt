@@ -234,8 +234,8 @@ fun DiemApp() {
                                         state = state,
                                         showBackButton = true,
                                         onBack = { controller.selectItem(null) },
-                                        onSave = controller::saveItem,
-                                        onDelete = controller::deleteItem,
+                                        onSave = { controller.saveItem(it, state.selectedOccurrenceDate) },
+                                        onDelete = { controller.deleteItem(it, state.selectedOccurrenceDate) },
                                         onAddDependency = { dep, pre -> controller.addDependency(dep, pre) },
                                         onRemoveDependency = controller::removeDependency,
                                         onToggleReleaseOnCancel = controller::toggleDependencyReleaseOnCancel,
@@ -263,8 +263,8 @@ fun DiemApp() {
                                 state = state,
                                 showBackButton = true,
                                 onBack = { controller.selectItem(null) },
-                                onSave = controller::saveItem,
-                                onDelete = controller::deleteItem,
+                                onSave = { controller.saveItem(it, state.selectedOccurrenceDate) },
+                                onDelete = { controller.deleteItem(it, state.selectedOccurrenceDate) },
                                 onAddDependency = { dep, pre -> controller.addDependency(dep, pre) },
                                 onRemoveDependency = controller::removeDependency,
                                 onToggleReleaseOnCancel = controller::toggleDependencyReleaseOnCancel,
@@ -640,8 +640,20 @@ private fun MainCanvas(
             onAcceptPreview = controller::acceptSchedulePreview,
             onDiscardPreview = controller::discardSchedulePreview,
             onUndoSchedule = controller::undoLastSchedule,
-            onSelectItem = controller::selectItem,
-            onToggleBlockPinned = controller::toggleBlockPinned,
+            onSelectItem = { id, occDate -> controller.selectItem(id, occDate) },
+            onCreateTask = { wsId, title, pinStart, est ->
+                controller.createTask(wsId, title, pinStart = pinStart, estimateMinutes = est, openEditor = pinStart == null)
+            },
+            onCreateEvent = { wsId, title, isFree, date, time, dur, allDay ->
+                controller.createEvent(wsId, title, isFree, date, time, dur, allDay, openEditor = false)
+            },
+            onCreateWindow = { wsId, title, strength, date, time, dur, repeating ->
+                controller.createWindow(wsId, title, strength, date, time, dur, repeating, openEditor = false)
+            },
+            onCreatePinnedBlock = controller::createPinnedBlock,
+            onUpdateBlock = controller::updateBlock,
+            onDeleteBlock = controller::deleteBlock,
+            onDeleteItem = { controller.deleteItem(it, null) },
         )
 
         DiemNavTarget.GlobalFeed -> FeedScreen(
@@ -781,8 +793,20 @@ private fun MainCanvas(
                             onAcceptPreview = controller::acceptSchedulePreview,
                             onDiscardPreview = controller::discardSchedulePreview,
                             onUndoSchedule = controller::undoLastSchedule,
-                            onSelectItem = controller::selectItem,
-                            onToggleBlockPinned = controller::toggleBlockPinned,
+                            onSelectItem = { id, occDate -> controller.selectItem(id, occDate) },
+                            onCreateTask = { wsId, title, pinStart, est ->
+                                controller.createTask(wsId, title, pinStart = pinStart, estimateMinutes = est, openEditor = pinStart == null)
+                            },
+                            onCreateEvent = { wsId, title, isFree, date, time, dur, allDay ->
+                                controller.createEvent(wsId, title, isFree, date, time, dur, allDay, openEditor = false)
+                            },
+                            onCreateWindow = { wsId, title, strength, date, time, dur, repeating ->
+                                controller.createWindow(wsId, title, strength, date, time, dur, repeating, openEditor = false)
+                            },
+                            onCreatePinnedBlock = controller::createPinnedBlock,
+                            onUpdateBlock = controller::updateBlock,
+                            onDeleteBlock = controller::deleteBlock,
+                            onDeleteItem = { controller.deleteItem(it, null) },
                             modifier = Modifier.weight(1f),
                         )
                         ViewKind.FEED -> FeedScreen(
